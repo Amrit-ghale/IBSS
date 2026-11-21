@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Requests Inbox — IBSS</title>
+<meta name="description" content="IBSS staff inbox: see quote requests, call clients back, save a reply note, and move each request from New to Done.">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="container header-inner">
+    <a class="logo" href="index.html">IBSS<span>.</span></a>
+    <nav class="main-nav" id="mainNav" aria-label="Main navigation" style="display:flex">
+      <a href="index.html">← Back to Website</a>
+      <a href="index.html#quote">Get a Quote Form</a>
+    </nav>
+  </div>
+</header>
+
+<main class="section">
+  <div class="container">
+    <p class="eyebrow">For IBSS Staff Only</p>
+    <h2>Requests Inbox <span class="badge" id="newCount" title="New quote requests"></span></h2>
+    <p class="lead">Every quote request from the website lands here. Newest first. Tap to call the client, write a reply, then send it — and move the request along: New → Contacted → Quoted → Done.</p>
+    <p class="form-note"><strong>How replies work:</strong> saving a reply note alone does <strong>not</strong> reach the client. Use <strong>“Send by Text (SMS)”</strong> or <strong>“Send by Email”</strong> on a request — that records the reply as sent, and either sends it automatically (only if Twilio for text / SMTP for email is set up — see README.md) or opens your phone's SMS / email app with the message pre-filled, so you press Send there to actually deliver it.</p>
+    <p class="form-note"><strong>Note:</strong> this inbox has no login yet — anyone who can open this page on your computer or server can see the requests. Keep the server private, or add a password (see README.md, “Keeping the inbox private”).</p>
+
+    <div class="toolbar" role="group" aria-label="Filter by status">
+      <button class="filter-btn active" data-filter="All">All</button>
+      <button class="filter-btn" data-filter="New">New</button>
+      <button class="filter-btn" data-filter="Contacted">Contacted</button>
+      <button class="filter-btn" data-filter="Quoted">Quoted</button>
+      <button class="filter-btn" data-filter="Done">Done</button>
+      <button class="btn small secondary" id="refreshBtn" type="button">Refresh</button>
+    </div>
+
+    <div id="inboxError" class="error hidden" role="alert"></div>
+    <div id="inboxList"><p class="empty">Loading requests…</p></div>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="container">
+    <div><strong style="color:#fff">IBSS — Requests Inbox</strong><br>187B 2nd Ave, Cochrane, ON · Mon–Fri 7 AM–4 PM</div>
+    <div><a href="tel:123456789">123456789</a> (placeholder)</div>
+  </div>
+</footer>
+<script src="js/admin.js"></script>
+</body>
+</html>

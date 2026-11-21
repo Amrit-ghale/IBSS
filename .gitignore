@@ -1,0 +1,6 @@
+# IBSS website — database and uploads are local only
+db/ibss.db
+db/ibss.db-journal
+server/uploads/
+node_modules/
+.DS_Store

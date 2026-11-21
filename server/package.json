@@ -1,0 +1,1 @@
+{"description":"IBSS website backend — run from the server/ folder, or use the project-root package.json.","engines":{"node":">=22"},"license":"UNLICENSED","main":"server.js","name":"ibss-website-server","private":true,"scripts":{"start":"node server.js"},"version":"1.0.0"}
