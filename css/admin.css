@@ -57,7 +57,6 @@
 .admin-wrap h1 {
   font-size: clamp(2.2rem,4vw,3.1rem);
   margin-bottom: .3rem;
-  color: white;
 }
 
 .admin-sub {
@@ -121,7 +120,7 @@
 }
 
 .admin-tab:hover {
-  color: yellow;
+  color: var(--navy);
 }
 
 .admin-tab.active {
@@ -381,9 +380,9 @@
   }
 
   .stat-card strong,
-.login-card .logo,
-.login-card h1 {
-  color: #ffffff;
+  .login-card .logo,
+  .login-card h1 {
+    color: #ffffff;
   }
 
   .admin-tab.active {
@@ -401,4 +400,49 @@
     color: #c9d9e8;
   }
 
+}
+
+/* IBSS logo on the login card (white card, logo sits directly on it) */
+.login-logo {
+  display: block;
+  text-align: center;
+}
+
+.login-logo-img {
+  width: 150px;
+  max-width: 80%;
+  height: auto;
+  margin: 0 auto;
+  border-radius: 14px;
+}
+
+/* Little logo animation on the login page */
+@keyframes logoIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes logoFloat {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.login-logo-img {
+  animation: logoIn .7s ease both, logoFloat 3.2s ease-in-out .7s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-logo-img {
+    animation: none;
+  }
 }

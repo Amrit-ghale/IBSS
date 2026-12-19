@@ -76,14 +76,43 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ||
   'IBSS-' + crypto.randomBytes(4).toString('hex') + '-' + crypto.randomBytes(4).toString('hex');
 const SESSION_COOKIE = 'ibss_session';
 const SESSION_MAX_AGE_SECONDS = 8 * 60 * 60; // 8 hours
-// Hash the password at startup with scrypt + a random salt. The plain
-// password is never stored in the database or sent to the browser.
-const ADMIN_SALT = crypto.randomBytes(16);
-const ADMIN_PASSWORD_HASH = crypto.scryptSync(ADMIN_PASSWORD, ADMIN_SALT, 64);
+// Email that receives forgot-password verification. Set ADMIN_EMAIL in
+// .env. Reset emails are sent by SMTP when SMTP_* vars are set; until
+// then the reset link + code are printed ONLY in the server terminal.
+const ADMIN_EMAIL = String(process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+const SITE_URL = String(process.env.SITE_URL || '').trim().replace(/\/$/, '');
 
+// Password is stored in the database as a scrypt hash + salt, so the
+// forgot-password flow can update it. Plain password is never stored.
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16);
+  return {
+    salt: salt.toString('hex'),
+    hash: crypto.scryptSync(String(password), salt, 64).toString('hex'),
+  };
+}
+function initAdminCredentials() {
+  const row = db.prepare('SELECT * FROM admin_credentials WHERE id = 1').get();
+  if (row) return;
+  const { salt, hash } = hashPassword(ADMIN_PASSWORD);
+  db.prepare(
+    'INSERT INTO admin_credentials (id, username, password_salt, password_hash) VALUES (1, ?, ?, ?)'
+  ).run(ADMIN_USERNAME, salt, hash);
+}
 function passwordMatches(candidate) {
-  const hash = crypto.scryptSync(String(candidate || ''), ADMIN_SALT, 64);
-  return crypto.timingSafeEqual(hash, ADMIN_PASSWORD_HASH);
+  const row = db.prepare('SELECT * FROM admin_credentials WHERE id = 1').get();
+  if (!row) return false;
+  const hash = crypto.scryptSync(
+    String(candidate || ''), Buffer.from(row.password_salt, 'hex'), 64);
+  return crypto.timingSafeEqual(hash, Buffer.from(row.password_hash, 'hex'));
+}
+function setAdminPassword(newPassword) {
+  const { salt, hash } = hashPassword(newPassword);
+  db.prepare(
+    'UPDATE admin_credentials SET password_salt = ?, password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = 1'
+  ).run(salt, hash);
+  // Log out every existing admin session after a password change.
+  db.prepare('DELETE FROM admin_sessions').run();
 }
 function sessionTokenHash(token) {
   return crypto.createHash('sha256').update(String(token)).digest('hex');
@@ -314,8 +343,10 @@ if (db.prepare('SELECT COUNT(*) AS n FROM services').get().n === 0) {
     ['Lawn Care', 'Seasonal', 'Summer — Seasonal', 'Mowing and trimming\nYard clean-up\nRegular summer visits', 'assets/images/lawn.jpg', 2],
   ].forEach((row) => seedService.run(...row));
 }
-// Clean up expired login sessions on startup.
+initAdminCredentials();
+// Clean up expired login sessions and old password resets on startup.
 db.prepare('DELETE FROM admin_sessions WHERE expires_at <= CURRENT_TIMESTAMP').run();
+db.prepare('DELETE FROM password_resets WHERE expires_at <= CURRENT_TIMESTAMP').run();
 
 // ---------- helpers ----------
 const MIME = {
@@ -810,6 +841,105 @@ async function handleAuthApi(req, res, url) {
     setSessionCookie(req, res, token);
     return sendJson(res, 200, { username });
   }
+  if (req.method === 'POST' && url.pathname === '/api/auth/forgot-password') {
+    const ip = req.socket.remoteAddress || 'unknown';
+    if (loginBlocked(ip)) {
+      return sendError(res, 429, 'Too many tries. Wait 15 minutes and try again.');
+    }
+    const payload = await readJsonBody(req);
+    if (!payload) return sendError(res, 400, 'Body must be JSON');
+    const email = String(payload.email || '').trim().toLowerCase();
+    // Always give the same answer, so nobody can test which email is the
+    // admin email. The reset is only created for the real admin email.
+    const generic = {
+      ok: true,
+      message: 'If that email matches the admin email, a verification code and reset link have been sent. Check your inbox (and spam folder). The code expires in 30 minutes.',
+    };
+    if (!ADMIN_EMAIL) {
+      console.log('[forgot-password] ADMIN_EMAIL is not set in .env, so no reset email can be sent.');
+      return sendJson(res, 200, generic);
+    }
+    if (email !== ADMIN_EMAIL) {
+      recordLoginFailure(ip);
+      return sendJson(res, 200, generic);
+    }
+    // One active reset at a time.
+    db.prepare('DELETE FROM password_resets WHERE email = ? AND used_at IS NULL').run(email);
+    const token = crypto.randomBytes(32).toString('hex');
+    const code = String(crypto.randomInt(100000, 1000000)); // 6-digit code
+    const expires = new Date(Date.now() + 30 * 60 * 1000)
+      .toISOString().replace('T', ' ').slice(0, 19);
+    db.prepare(
+      'INSERT INTO password_resets (token_hash, code_hash, email, expires_at) VALUES (?, ?, ?, ?)'
+    ).run(sessionTokenHash(token), sessionTokenHash(code), email, expires);
+    const origin = SITE_URL || ('http://' + (req.headers.host || ('localhost:' + PORT)));
+    const resetLink = origin + '/reset-password.html?token=' + token;
+    const text = [
+      'IBSS admin password reset',
+      '',
+      'Your verification code is: ' + code,
+      '',
+      'Or open this reset link (expires in 30 minutes, works once):',
+      resetLink,
+      '',
+      'If you did not ask for this, ignore this email. Your password has not changed.',
+    ].join('\n');
+    if (smtpConfigured) {
+      try {
+        await sendViaSmtp(ADMIN_EMAIL, 'IBSS admin password reset code: ' + code, text);
+        console.log('[forgot-password] Reset email sent to the admin email.');
+      } catch (err) {
+        console.log('[forgot-password] SMTP failed: ' + err.message);
+        console.log('[forgot-password] Reset link (terminal only): ' + resetLink);
+        console.log('[forgot-password] Verification code (terminal only): ' + code);
+      }
+    } else {
+      console.log('[forgot-password] SMTP not configured. Reset link (terminal only): ' + resetLink);
+      console.log('[forgot-password] Verification code (terminal only): ' + code);
+    }
+    return sendJson(res, 200, generic);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/auth/reset-password') {
+    const ip = req.socket.remoteAddress || 'unknown';
+    if (loginBlocked(ip)) {
+      return sendError(res, 429, 'Too many tries. Wait 15 minutes and try again.');
+    }
+    const payload = await readJsonBody(req);
+    if (!payload) return sendError(res, 400, 'Body must be JSON');
+    const token = String(payload.token || '').trim();
+    const email = String(payload.email || '').trim().toLowerCase();
+    const code = String(payload.code || '').trim();
+    const newPassword = String(payload.newPassword || '');
+    if (newPassword.length < 10 || !/[A-Za-z]/.test(newPassword) || !/[0-9]/.test(newPassword)) {
+      return sendError(res, 400, 'New password must be at least 10 characters and include a letter and a number.');
+    }
+    let row = null;
+    if (token) {
+      row = db.prepare(
+        'SELECT * FROM password_resets WHERE token_hash = ? AND used_at IS NULL AND expires_at > CURRENT_TIMESTAMP'
+      ).get(sessionTokenHash(token));
+    } else if (email && code) {
+      row = db.prepare(
+        'SELECT * FROM password_resets WHERE email = ? AND used_at IS NULL AND expires_at > CURRENT_TIMESTAMP ORDER BY id DESC'
+      ).get(email);
+      if (row && sessionTokenHash(code) !== row.code_hash) {
+        db.prepare('UPDATE password_resets SET attempts = attempts + 1 WHERE id = ?').run(row.id);
+        if (row.attempts + 1 >= 5) {
+          db.prepare('UPDATE password_resets SET used_at = CURRENT_TIMESTAMP WHERE id = ?').run(row.id);
+        }
+        row = null;
+      }
+    }
+    if (!row) {
+      recordLoginFailure(ip);
+      return sendError(res, 401, 'That reset link or code is wrong or expired. Request a new one from Forgot Password.');
+    }
+    db.prepare('UPDATE password_resets SET used_at = CURRENT_TIMESTAMP WHERE id = ?').run(row.id);
+    setAdminPassword(newPassword);
+    loginAttempts.delete(ip);
+    console.log('[forgot-password] Admin password was reset. All admin sessions logged out.');
+    return sendJson(res, 200, { ok: true, message: 'Password updated. Log in with your new password.' });
+  }
   if (req.method === 'POST' && url.pathname === '/api/auth/logout') {
     const token = parseCookies(req)[SESSION_COOKIE];
     if (token) db.prepare('DELETE FROM admin_sessions WHERE token_hash = ?').run(sessionTokenHash(token));
@@ -975,6 +1105,7 @@ function serveStatic(req, res, url) {
     // folders (server/, db/) and project files are never served.
     const isPublic =
       rel === '/index.html' || rel === '/admin.html' || rel === '/login.html' ||
+      rel === '/forgot-password.html' || rel === '/reset-password.html' ||
       rel.startsWith('/css/') || rel.startsWith('/js/') ||
       rel.startsWith('/assets/');
     if (!isPublic) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('Not found: ' + rel); }
