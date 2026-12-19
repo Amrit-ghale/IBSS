@@ -1,4 +1,14 @@
-
+// IBSS Admin Dashboard — login check, stats, tabs,
+// Quote Requests CRUD and Services CRUD.
+// Live chat staff side is in js/admin-chat.js.
+//
+// CRUD = Create, Read, Update, Delete:
+//   Quotes:   Add manually (POST /api/admin/quotes), list/search (GET /api/quotes),
+//             edit (PATCH /api/quotes/:id), delete (DELETE /api/admin/quotes/:id)
+//   Services: Add (POST /api/services), list (GET /api/services?all=1),
+//             edit (PATCH /api/services/:id), delete (DELETE /api/services/:id)
+// All of these need the admin login cookie — the server returns 401
+// without it, and this page sends you back to login.html.
 (function () {
   'use strict';
 

@@ -4,7 +4,6 @@
   --navy: #0b1f35;
   --navy-2: #12365c;
   --navy-3: #1b4a78;
-  --navy2: #12365c;
   --amber: #f2a900;
   --amber-dark: #d18f00;
   --teal: #0e7a6b;
@@ -52,7 +51,7 @@ h2 {
 }
 
 h3 {
-  font-size: 1.45rem;
+  font-size: 1.25rem;
   font-weight: 700;
 }
 
@@ -126,21 +125,125 @@ img {
   display: flex;
   align-items: center;
   gap: 18px;
-  min-height: 72px;
+  min-height: 68px;
 }
 
+/* IBSS logo image in the header.
+   The logo is made for a white background, so it sits in a white
+   rounded badge on the navy header — every feather stays readable.
+   To make the logo bigger or smaller, change height below. */
 .logo {
-  font-family: "Barlow Condensed",sans-serif;
-  font-size: 2.15rem;
-  font-weight: 700;
-  letter-spacing: .16em;
-  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
   text-decoration: none;
-  line-height: 1;
 }
 
-.logo span {
-  color: var(--amber);
+/* Text beside the logo, so the name is readable at header size.
+   The full logo already contains these words, but too small to read
+   in the header — this repeats them clearly in white on navy. */
+.logo-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.12;
+}
+
+.logo-text strong {
+  font-family: "Barlow Condensed", sans-serif;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: .14em;
+  color: #ffffff;
+}
+
+.logo-text small {
+  font-size: .65rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: #ffd76a;
+  white-space: nowrap;
+}
+
+@media (max-width: 680px) {
+  .logo-text small {
+    display: none;
+  }
+
+  .logo-text strong {
+    font-size: 1.3rem;
+  }
+
+  .logo-img {
+    height: 32px;
+  }
+}
+
+.logo-img {
+  height: 34px;
+  width: auto;
+  background: #ffffff;
+  border-radius: 10px;
+  padding: 3px 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .25);
+}
+
+/* Footer logo — bigger than the header logo, on purpose.
+   To change its size, edit width below. */
+.footer-logo-img {
+  width: 170px;
+  max-width: 70vw;
+  height: auto;
+  background: #ffffff;
+  border-radius: 18px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .28);
+}
+
+/* Little logo animation: fades/slides in on page load, then floats
+   gently up and down. Hover makes it grow slightly and pause.
+   To speed up or slow down, change the seconds (3.2s).
+   To make the float bigger, change -4px to -8px. */
+@keyframes logoIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes logoFloat {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.logo-img,
+.footer-logo-img {
+  animation: logoIn .7s ease both, logoFloat 3.2s ease-in-out .7s infinite;
+  transition: transform .25s ease, box-shadow .25s ease;
+}
+
+.logo:hover .logo-img,
+.footer-logo-img:hover {
+  animation-play-state: paused;
+  transform: scale(1.06) rotate(-1deg);
+  box-shadow: 0 12px 30px rgba(242, 169, 0, .35);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .logo-img,
+  .footer-logo-img {
+    animation: none;
+  }
 }
 
 .main-nav {
@@ -786,11 +889,68 @@ textarea {
   font-weight: 600;
 }
 
-.site-footer .container {
+/* Footer layout with flexbox (no grid): logo + about on the left,
+   contact on the right, both aligned at the top.
+   Copyright sits in its own bar underneath, centred. */
+.footer-layout {
   display: flex;
-  gap: 26px;
   flex-wrap: wrap;
   justify-content: space-between;
+  align-items: flex-start;
+  gap: 40px;
+}
+
+.footer-brand {
+  flex: 1 1 340px;
+}
+
+.footer-col {
+  flex: 0 1 300px;
+}
+
+.footer-brand p {
+  max-width: 340px;
+  color: #c9d9e8;
+}
+
+.footer-col h3 {
+  color: #ffffff;
+  font-size: 1.25rem;
+  margin-bottom: 12px;
+}
+
+.footer-col p {
+  margin: 0 0 8px;
+  color: #c9d9e8;
+}
+
+.footer-col a {
+  text-decoration: none;
+}
+
+.footer-col a:hover {
+  color: #ffd76a;
+  text-decoration: underline;
+}
+
+.footer-bottom {
+  border-top: 1px solid rgba(255, 255, 255, .16);
+  margin-top: 36px;
+  padding-top: 20px;
+  text-align: center;
+}
+
+.footer-bottom p {
+  margin: 0;
+  color: #9fb6ca;
+  font-size: .95rem;
+}
+
+@media (max-width: 760px) {
+  .footer-layout {
+    flex-direction: column;
+    gap: 28px;
+  }
 }
 
 code {
@@ -964,4 +1124,107 @@ pre {
     color: #fff;
   }
 
+}
+
+/* Facebook + Email buttons at the very bottom of the footer */
+.footer-social {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.social-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 20px;
+  border: 1.5px solid rgba(255, 255, 255, .35);
+  border-radius: 999px;
+  color: #ffffff;
+  text-decoration: none;
+  font-weight: 700;
+  transition: background .2s ease, color .2s ease, transform .2s ease, border-color .2s ease;
+}
+
+.social-btn:hover {
+  background: var(--amber);
+  border-color: var(--amber);
+  color: #231a00;
+  transform: translateY(-2px);
+}
+
+/* ===== Preloader: logo only, feathers rounding, animals still =====
+   Full-screen navy cover shown while the homepage loads.
+   Feather speed: change 7s in .feather animation.
+   Logo size: change width in .preloader-badge. */
+.preloader {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 42%, #10304f 0%, #08182a 72%);
+  transition: opacity .6s ease, visibility .6s ease;
+  /* Safety: hide even if js/app.js is cached old or fails to load,
+     so visitors never get stuck on the navy preloader screen. */
+  animation: preloaderFailsafe .6s ease 5s forwards;
+}
+
+@keyframes preloaderFailsafe {
+  to {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+
+.preloader.done {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.preloader-badge {
+  position: relative;
+  width: min(280px, 72vw);
+  aspect-ratio: 1;
+  background: #ffffff;
+  border-radius: 32px;
+  border: 3px solid rgba(242, 169, 0, .65);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .45);
+  animation: logoIn .7s ease both;
+}
+
+.preloader-layer {
+  position: absolute;
+  inset: 4%;
+  width: 92%;
+  height: 92%;
+  object-fit: contain;
+  border-radius: 0;
+}
+
+/* Only the feathers round. Centre (teepee, beaver, turtle, IBSS) is still. */
+.preloader-layer.feather {
+  animation: featherRound 7s linear infinite;
+  transform-origin: 50% 51.3%;
+}
+
+@keyframes featherRound {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preloader-layer.feather,
+  .preloader-badge {
+    animation: none;
+  }
 }

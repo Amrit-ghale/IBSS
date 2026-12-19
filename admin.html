@@ -6,17 +6,18 @@
 <title>Admin Dashboard — IBSS</title>
 <meta name="description" content="IBSS staff dashboard: quote requests, live chat and services.">
 <meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/png" href="assets/images/ibss-logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css">
-<link rel="stylesheet" href="css/chat.css">
-<link rel="stylesheet" href="css/admin.css">
+<link rel="stylesheet" href="css/style.css?v=19">
+<link rel="stylesheet" href="css/chat.css?v=19">
+<link rel="stylesheet" href="css/admin.css?v=19">
 </head>
 <body class="admin-body">
 
 <header class="admin-topbar">
   <div class="container admin-topbar-inner">
-    <a class="logo" href="index.html">IBSS<span>.</span></a>
+    <a class="logo" href="index.html" aria-label="IBSS — Indigenous Business Support Services, home"><img class="logo-img" src="assets/images/ibss-logo.png" alt="IBSS — Indigenous Business Support Services logo"><span class="logo-text"><strong>IBSS</strong><small>Indigenous Business Support Services</small></span></a>
     <span class="admin-title">Admin Dashboard</span>
     <div class="admin-user">
       <span id="adminUsername">Staff</span>
@@ -175,9 +176,32 @@
 </div>
 
 <footer class="site-footer">
-  <div class="container">
-    <div><strong style="color:#fff">IBSS — Admin Dashboard</strong><br>187B 2nd Ave, Cochrane, ON · Mon–Fri 7 AM–4 PM</div>
-    <div><a href="tel:123456789">123456789</a> (placeholder)</div>
+  <div class="container footer-layout">
+    <div class="footer-brand">
+      <img class="footer-logo-img" src="assets/images/ibss-logo.png" alt="IBSS — Indigenous Business Support Services logo">
+      <p><strong>IBSS — Admin Dashboard</strong></p>
+    </div>
+    <div class="footer-col">
+      <h3>Contact</h3>
+      <p>187B 2nd Ave<br>Cochrane, ON</p>
+      <p>Mon–Fri, 7 AM–4 PM</p>
+      <p><a href="tel:123456789">123456789</a> (placeholder)</p>
+    </div>
+  </div>
+  <div class="container footer-bottom">
+    <!-- Facebook + Email buttons. Replace the two links below with the
+         real IBSS Facebook page address and real IBSS email address. -->
+    <div class="footer-social">
+      <a class="social-btn" href="https://www.facebook.com/" target="_blank" rel="noopener" aria-label="IBSS on Facebook">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M13.5 21v-7h2.4l.4-3h-2.8V9.1c0-.9.3-1.5 1.6-1.5h1.3V4.9c-.3 0-1.1-.1-2.1-.1-2.1 0-3.6 1.3-3.6 3.7V11H8.3v3h2.4v7h2.8z"/></svg>
+        <span>Facebook</span>
+      </a>
+      <a class="social-btn" href="mailto:your-email@example.com" aria-label="Email IBSS">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+        <span>Email</span>
+      </a>
+    </div>
+    <p>© IBSS — Indigenous Business Support Services. All rights reserved.</p>
   </div>
 </footer>
 

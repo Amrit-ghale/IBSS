@@ -116,3 +116,22 @@
     });
   }
 })();
+
+// Preloader: hide it once the page has loaded.
+// Minimum show time so the feather animation is seen briefly;
+// safety fallback hides it even if something loads slowly.
+(function () {
+  const preloader = document.getElementById('preloader');
+  if (!preloader) return;
+  const started = Date.now();
+  function hidePreloader() {
+    const wait = Math.max(0, 1100 - (Date.now() - started));
+    setTimeout(() => {
+      preloader.classList.add('done');
+      setTimeout(() => preloader.remove(), 700);
+    }, wait);
+  }
+  if (document.readyState === 'complete') hidePreloader();
+  else window.addEventListener('load', hidePreloader);
+  setTimeout(hidePreloader, 4000);
+})();
