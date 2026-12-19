@@ -43,6 +43,11 @@ CREATE TABLE IF NOT EXISTS chat_messages (
                   REFERENCES chat_conversations(id) ON DELETE CASCADE,
   sender          TEXT NOT NULL CHECK (sender IN ('visitor', 'staff')),
   message         TEXT NOT NULL,
+  -- Delivered / seen system:
+  --   delivered_at = message saved on the server (shown as "✓ Delivered")
+  --   seen_at      = other side opened the chat (shown as "✓✓ Seen")
+  delivered_at    TEXT,
+  seen_at         TEXT,
   created_at      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

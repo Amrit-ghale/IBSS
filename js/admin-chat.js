@@ -55,11 +55,20 @@
     });
   }
 
+  // Delivered / seen ticks under IBSS replies:
+  //   ✓ Delivered = saved on the server, visitor has not opened it yet
+  //   ✓✓ Seen     = visitor opened the chat panel
+  function statusText(msg) {
+    if (msg.seenAt) return '✓✓ Seen ' + formatTime(msg.seenAt);
+    return '✓ Delivered';
+  }
+
   function addMessage(msg) {
     if (msg.id && msg.id <= lastMessageId) return;
     if (msg.id) lastMessageId = msg.id;
     var bubble = document.createElement('div');
     bubble.className = 'chat-msg ' + (msg.sender === 'staff' ? 'visitor' : 'staff');
+    if (msg.id) bubble.setAttribute('data-message-id', String(msg.id));
     // On the staff screen, IBSS replies sit on the right, visitor on the left.
     bubble.textContent = msg.message;
     var time = document.createElement('span');
@@ -67,8 +76,25 @@
     time.textContent = (msg.sender === 'staff' ? 'IBSS (you)' : 'Visitor') +
       (msg.created_at ? ' · ' + formatTime(msg.created_at) : '');
     bubble.appendChild(time);
+    if (msg.sender === 'staff' && msg.id) {
+      var status = document.createElement('span');
+      status.className = 'chat-status' + (msg.seenAt ? ' seen' : '');
+      status.textContent = statusText(msg);
+      bubble.appendChild(status);
+    }
     messagesEl.appendChild(bubble);
     messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+
+  function updateStatuses(statuses) {
+    (statuses || []).forEach(function (s) {
+      var bubble = messagesEl.querySelector('[data-message-id="' + s.id + '"]');
+      if (!bubble) return;
+      var status = bubble.querySelector('.chat-status');
+      if (!status) return;
+      status.textContent = statusText(s);
+      status.classList.toggle('seen', Boolean(s.seenAt));
+    });
   }
 
   function renderList() {
@@ -132,6 +158,7 @@
         activeStatus = data.status || activeStatus;
         toggleBtn.textContent = activeStatus === 'Closed' ? 'Reopen Chat' : 'Close Chat';
         (data.messages || []).forEach(addMessage);
+        updateStatuses(data.statuses);
       })
       .catch(function () { /* list poll will surface server errors */ });
   }

@@ -43,19 +43,47 @@
     return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   }
 
+  // Delivered / seen ticks under YOUR OWN messages:
+  //   ✓ Delivered = saved on the server, IBSS has not opened it yet
+  //   ✓✓ Seen     = IBSS opened this conversation
+  function statusText(msg) {
+    if (msg.seenAt) return '✓✓ Seen ' + formatTime(msg.seenAt);
+    return '✓ Delivered';
+  }
+
   function addMessage(msg) {
     if (msg.id && msg.id <= lastMessageId) return;
     if (msg.id) lastMessageId = msg.id;
     var bubble = document.createElement('div');
     bubble.className = 'chat-msg ' + (msg.sender === 'visitor' ? 'visitor' : 'staff');
+    if (msg.id) bubble.setAttribute('data-message-id', String(msg.id));
     bubble.textContent = msg.message; // textContent = safe, no HTML injection
     var time = document.createElement('span');
     time.className = 'chat-time';
     time.textContent = (msg.sender === 'visitor' ? 'You' : 'IBSS') +
       (msg.created_at ? ' · ' + formatTime(msg.created_at) : '');
     bubble.appendChild(time);
+    if (msg.sender === 'visitor' && msg.id) {
+      var status = document.createElement('span');
+      status.className = 'chat-status' + (msg.seenAt ? ' seen' : '');
+      status.textContent = statusText(msg);
+      bubble.appendChild(status);
+    }
     messagesEl.appendChild(bubble);
     messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+
+  // Server sends the latest delivered/seen status of your messages on
+  // every poll, so ✓ Delivered turns into ✓✓ Seen without refreshing.
+  function updateStatuses(statuses) {
+    (statuses || []).forEach(function (s) {
+      var bubble = messagesEl.querySelector('[data-message-id="' + s.id + '"]');
+      if (!bubble) return;
+      var status = bubble.querySelector('.chat-status');
+      if (!status) return;
+      status.textContent = statusText(s);
+      status.classList.toggle('seen', Boolean(s.seenAt));
+    });
   }
 
   function addSystem(text) {
@@ -87,11 +115,15 @@
 
   function loadMessages() {
     if (!chatId || !chatToken) return Promise.resolve();
+    // seen=1 only while the panel is open — background polling for the
+    // unread badge must not mark IBSS replies as seen.
+    var seenParam = panel.classList.contains('open') ? '&seen=1' : '';
     return api('/api/chat/' + encodeURIComponent(chatId) +
       '/messages?token=' + encodeURIComponent(chatToken) +
-      '&after=' + lastMessageId)
+      '&after=' + lastMessageId + seenParam)
       .then(function (data) {
         (data.messages || []).forEach(addMessage);
+        updateStatuses(data.statuses);
         if (panel.classList.contains('open')) setUnread(0);
         else setUnread(data.unreadForVisitor || 0);
         if (data.status === 'Closed') {

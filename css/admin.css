@@ -57,6 +57,7 @@
 .admin-wrap h1 {
   font-size: clamp(2.2rem,4vw,3.1rem);
   margin-bottom: .3rem;
+  color: white;
 }
 
 .admin-sub {
@@ -120,7 +121,7 @@
 }
 
 .admin-tab:hover {
-  color: var(--navy);
+  color: yellow;
 }
 
 .admin-tab.active {

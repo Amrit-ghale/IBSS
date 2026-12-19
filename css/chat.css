@@ -1,6 +1,10 @@
 /* IBSS Live Chat — visitor chat bubble + staff chat panel.
    Separate file so chat design is easy to find and edit.
-   Colours match css/style.css (navy + amber). */
+   Colours are written directly here (not theme variables), so the
+   chat stays readable in both light mode and Mac dark mode:
+   - Visitor bubble: navy background, white text (.chat-msg.visitor)
+   - IBSS reply bubble: white background, dark text (.chat-msg.staff)
+   - Messages area: light grey background (.chat-messages) */
 /* ---------- Visitor: floating button ---------- */
 .chat-launcher {
   position: fixed;
@@ -10,7 +14,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  background: var(--navy,#0b1f35);
+  background: #0b1f35;
   color: #fff;
   border: 0;
   cursor: pointer;
@@ -20,10 +24,21 @@
   padding: 13px 18px;
   border-radius: 999px;
   box-shadow: 0 8px 28px rgba(15,42,68,.35);
+  /* Animated button: soft pulse ring + gentle float.
+     To change the speed, edit the seconds in animation below.
+     To stop the animation, delete the animation line. */
+  animation: chatPulse 2.4s ease-out infinite, chatFloat 3.2s ease-in-out infinite;
+  transition: background .2s ease, transform .2s ease;
 }
 
 .chat-launcher:hover {
-  background: var(--navy2,#12365c);
+  background: #12365c;
+  transform: translateY(-3px) scale(1.04);
+  animation-play-state: paused;
+}
+
+.chat-launcher:active {
+  transform: scale(0.97);
 }
 
 .chat-launcher .chat-dot {
@@ -32,6 +47,51 @@
   border-radius: 50%;
   background: #2ecc71;
   flex: none;
+  animation: chatDotPulse 1.6s ease-in-out infinite;
+}
+
+/* Pulse ring spreading out from the button */
+@keyframes chatPulse {
+  0% {
+    box-shadow: 0 8px 28px rgba(15,42,68,.35), 0 0 0 0 rgba(242,169,0,.55);
+  }
+  70% {
+    box-shadow: 0 8px 28px rgba(15,42,68,.35), 0 0 0 18px rgba(242,169,0,0);
+  }
+  100% {
+    box-shadow: 0 8px 28px rgba(15,42,68,.35), 0 0 0 0 rgba(242,169,0,0);
+  }
+}
+
+/* Gentle up-and-down float */
+@keyframes chatFloat {
+  0%, 100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -5px;
+  }
+}
+
+/* Green online dot breathing */
+@keyframes chatDotPulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.35);
+    opacity: .75;
+  }
+}
+
+/* Respect visitors who turn off animation on their device */
+@media (prefers-reduced-motion: reduce) {
+  .chat-launcher,
+  .chat-launcher .chat-dot,
+  .chat-unread.show {
+    animation: none;
+  }
 }
 
 .chat-unread {
@@ -48,6 +108,16 @@
 
 .chat-unread.show {
   display: inline-block;
+  animation: chatBadgeBounce .9s ease-in-out infinite;
+}
+
+@keyframes chatBadgeBounce {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
 }
 
 /* ---------- Visitor: chat panel ---------- */
@@ -62,7 +132,7 @@
   flex-direction: column;
   overflow: hidden;
   background: #fff;
-  border: 1px solid var(--line,#dfe7ee);
+  border: 1px solid #dfe7ee;
   border-radius: 16px;
   box-shadow: 0 16px 48px rgba(15,42,68,.30);
 }
@@ -72,7 +142,7 @@
 }
 
 .chat-head {
-  background: var(--navy,#0b1f35);
+  background: #0b1f35;
   color: #fff;
   padding: 14px 16px;
   display: flex;
@@ -116,7 +186,7 @@
   flex: 1;
   overflow-y: auto;
   padding: 14px;
-  background: var(--bg,#f4f7f9);
+  background: #eef3f8;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -134,16 +204,18 @@
 
 .chat-msg.visitor {
   align-self: flex-end;
-  background: var(--navy,#0b1f35);
+  background: #0b1f35;
   color: #fff;
   border-bottom-right-radius: 4px;
 }
 
+/* IBSS / staff reply bubble: white bubble, DARK text.
+   To change this colour, edit background and color right here. */
 .chat-msg.staff {
   align-self: flex-start;
-  background: #fff;
-  color: var(--ink,#1c2733);
-  border: 1px solid var(--line,#dfe7ee);
+  background: #ffffff;
+  color: #16222e;
+  border: 1px solid #dfe7ee;
   border-bottom-left-radius: 4px;
 }
 
@@ -167,14 +239,14 @@
 .chat-compose {
   flex: none;
   padding: 12px;
-  border-top: 1px solid var(--line,#dfe7ee);
+  border-top: 1px solid #dfe7ee;
   background: #fff;
 }
 
 .chat-start label {
   display: block;
   font-weight: 700;
-  color: var(--navy,#0b1f35);
+  color: #0b1f35;
   margin-bottom: 4px;
 }
 
@@ -254,7 +326,7 @@
 }
 
 .chat-note {
-  color: var(--muted,#5a6b7c);
+  color: #5b6b7a;
   font-size: .85rem;
   margin: 8px 0 0;
   text-align: center;
@@ -274,7 +346,7 @@
 
 .chat-list {
   background: #fff;
-  border: 1px solid var(--line,#dfe7ee);
+  border: 1px solid #dfe7ee;
   border-radius: 14px;
   overflow: hidden;
   max-height: 560px;
@@ -290,11 +362,11 @@
   cursor: pointer;
   font: inherit;
   padding: 13px 15px;
-  border-bottom: 1px solid var(--line,#dfe7ee);
+  border-bottom: 1px solid #dfe7ee;
 }
 
 .chat-list-item:hover {
-  background: var(--bg,#f4f7f9);
+  background: #eef3f8;
 }
 
 .chat-list-item.active {
@@ -302,12 +374,12 @@
 }
 
 .chat-list-item strong {
-  color: var(--navy,#0b1f35);
+  color: #0b1f35;
 }
 
 .chat-list-preview {
   display: block;
-  color: var(--muted,#5a6b7c);
+  color: #5b6b7a;
   font-size: .92rem;
   white-space: nowrap;
   overflow: hidden;
@@ -317,19 +389,19 @@
 
 .chat-list-meta {
   display: block;
-  color: var(--muted,#5a6b7c);
+  color: #5b6b7a;
   font-size: .8rem;
   margin-top: 3px;
 }
 
 .chat-empty {
   padding: 18px;
-  color: var(--muted,#5a6b7c);
+  color: #5b6b7a;
 }
 
 .admin-chat-box {
   background: #fff;
-  border: 1px solid var(--line,#dfe7ee);
+  border: 1px solid #dfe7ee;
   border-radius: 14px;
   overflow: hidden;
   display: flex;
@@ -339,7 +411,7 @@
 
 .admin-chat-head {
   padding: 13px 16px;
-  border-bottom: 1px solid var(--line,#dfe7ee);
+  border-bottom: 1px solid #dfe7ee;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -347,7 +419,7 @@
 }
 
 .admin-chat-head strong {
-  color: var(--navy,#0b1f35);
+  color: #0b1f35;
   font-size: 1.1rem;
 }
 
@@ -355,7 +427,7 @@
   flex: 1;
   overflow-y: auto;
   padding: 14px;
-  background: var(--bg,#f4f7f9);
+  background: #eef3f8;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -367,7 +439,7 @@
   display: flex;
   gap: 8px;
   padding: 12px;
-  border-top: 1px solid var(--line,#dfe7ee);
+  border-top: 1px solid #dfe7ee;
   align-items: flex-end;
 }
 
@@ -412,4 +484,19 @@
     bottom: 12px;
   }
 
+}
+
+/* Delivered / seen ticks under your own messages.
+   ✓ Delivered = light, ✓✓ Seen = green. */
+.chat-status {
+  display: block;
+  font-size: 0.72rem;
+  margin-top: 2px;
+  opacity: 0.85;
+}
+
+.chat-status.seen {
+  color: #2ecc71;
+  font-weight: 800;
+  opacity: 1;
 }

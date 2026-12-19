@@ -64,11 +64,16 @@ try {
 } catch { /* no .env file — fine */ }
 
 // ---------- admin login ----------
-// Change these before going live: set ADMIN_USERNAME and ADMIN_PASSWORD
-// in the environment or in a local .env file (see .env.example / README).
+// NO password is written in this code, so uploading this folder to GitHub
+// never publishes your admin password.
+// Permanent password: set ADMIN_USERNAME and ADMIN_PASSWORD in the
+// environment or in a local .env file (see .env.example / README).
+// If ADMIN_PASSWORD is not set, the server creates a fresh temporary
+// password every time it starts and prints it ONLY in your terminal.
 const ADMIN_USERNAME = process.env.ADMIN_USERNAME || 'admin';
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'IBSS@2026';
-const USING_DEFAULT_PASSWORD = !process.env.ADMIN_PASSWORD;
+const USING_TEMPORARY_PASSWORD = !process.env.ADMIN_PASSWORD;
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ||
+  'IBSS-' + crypto.randomBytes(4).toString('hex') + '-' + crypto.randomBytes(4).toString('hex');
 const SESSION_COOKIE = 'ibss_session';
 const SESSION_MAX_AGE_SECONDS = 8 * 60 * 60; // 8 hours
 // Hash the password at startup with scrypt + a random salt. The plain
@@ -281,6 +286,19 @@ function sendViaSmtp(toEmail, subject, text) {
   });
 }
 
+
+// Delivered / seen migration for databases created before this feature.
+// delivered_at = saved on server, seen_at = other side opened the chat.
+{
+  const chatColumns = db.prepare('PRAGMA table_info(chat_messages)').all().map((c) => c.name);
+  if (!chatColumns.includes('delivered_at')) {
+    db.exec('ALTER TABLE chat_messages ADD COLUMN delivered_at TEXT');
+  }
+  if (!chatColumns.includes('seen_at')) {
+    db.exec('ALTER TABLE chat_messages ADD COLUMN seen_at TEXT');
+  }
+  db.exec('UPDATE chat_messages SET delivered_at = created_at WHERE delivered_at IS NULL');
+}
 
 // Seed the services table once, from the services already on the website.
 // After that, the admin page CRUD controls what shows on the site.
@@ -527,8 +545,9 @@ async function handleApi(req, res, url) {
 // ---------- live chat API ----------
 // Visitor endpoints need the conversation's secret token, so one visitor
 // cannot read another visitor's chat by guessing an id.
-// Staff endpoints have no login yet — same as the Requests Inbox.
-// Keep the server private, or add a password before going live.
+// Staff endpoints need the admin login.
+// Delivered / seen: delivered_at is set when a message is saved on the
+// server; seen_at is set when the other side opens the conversation.
 
 function chatMessageToJson(row) {
   return {
@@ -537,7 +556,27 @@ function chatMessageToJson(row) {
     sender: row.sender,
     message: row.message,
     created_at: row.created_at,
+    deliveredAt: row.delivered_at || row.created_at,
+    seenAt: row.seen_at || null,
   };
+}
+
+// Mark the other side's messages as seen, then return the delivered/seen
+// status of MY messages so my ticks can update from ✓ to ✓✓.
+function markChatSeenAndGetStatuses(conversationId, readerSender) {
+  const otherSender = readerSender === 'staff' ? 'visitor' : 'staff';
+  db.prepare(
+    'UPDATE chat_messages SET seen_at = CURRENT_TIMESTAMP ' +
+    'WHERE conversation_id = ? AND sender = ? AND seen_at IS NULL'
+  ).run(conversationId, otherSender);
+  return db.prepare(
+    'SELECT id, delivered_at, seen_at FROM chat_messages ' +
+    'WHERE conversation_id = ? AND sender = ? ORDER BY id ASC'
+  ).all(conversationId, readerSender).map((r) => ({
+    id: r.id,
+    deliveredAt: r.delivered_at,
+    seenAt: r.seen_at || null,
+  }));
 }
 
 async function readJsonBody(req) {
@@ -556,7 +595,8 @@ function getConversation(id) {
 
 function addChatMessage(conversationId, sender, message) {
   const info = db.prepare(
-    'INSERT INTO chat_messages (conversation_id, sender, message) VALUES (?, ?, ?)'
+    'INSERT INTO chat_messages (conversation_id, sender, message, delivered_at) ' +
+    'VALUES (?, ?, ?, CURRENT_TIMESTAMP)'
   ).run(conversationId, sender, message);
   if (sender === 'visitor') {
     db.prepare(
@@ -625,11 +665,18 @@ async function handleChatApi(req, res, url) {
       'SELECT * FROM chat_messages WHERE conversation_id = ? AND id > ? ORDER BY id ASC'
     ).all(conversation.id, after);
     db.prepare('UPDATE chat_conversations SET unread_for_staff = 0 WHERE id = ?').run(conversation.id);
+    // Staff opened this conversation: visitor messages are now Seen.
+    const statuses = markChatSeenAndGetStatuses(conversation.id, 'staff');
+    // Re-read new rows so their seen_at is included in the response.
+    const freshRows = db.prepare(
+      'SELECT * FROM chat_messages WHERE conversation_id = ? AND id > ? ORDER BY id ASC'
+    ).all(conversation.id, after);
     return sendJson(res, 200, {
       id: conversation.id,
       visitorName: conversation.visitor_name,
       status: conversation.status,
-      messages: rows.map(chatMessageToJson),
+      messages: freshRows.map(chatMessageToJson),
+      statuses,
     });
   }
 
@@ -686,16 +733,32 @@ async function handleChatApi(req, res, url) {
       'SELECT * FROM chat_messages WHERE conversation_id = ? AND id > ? ORDER BY id ASC'
     ).all(conversation.id, after);
     const unreadForVisitor = conversation.unread_for_visitor;
-    // Reading the messages clears the visitor's unread count. The count
-    // before clearing is returned so the closed panel can show a badge.
-    if (rows.some((r) => r.sender === 'staff')) {
+    // Seen only counts when the visitor actually has the chat panel open.
+    // The browser sends seen=1 only then; background polling for the
+    // unread badge does NOT mark IBSS replies as seen.
+    const panelOpen = url.searchParams.get('seen') === '1';
+    let statuses = [];
+    let freshRows = rows;
+    if (panelOpen) {
+      statuses = markChatSeenAndGetStatuses(conversation.id, 'visitor');
       db.prepare('UPDATE chat_conversations SET unread_for_visitor = 0 WHERE id = ?').run(conversation.id);
+      freshRows = db.prepare(
+        'SELECT * FROM chat_messages WHERE conversation_id = ? AND id > ? ORDER BY id ASC'
+      ).all(conversation.id, after);
+    } else {
+      statuses = db.prepare(
+        'SELECT id, delivered_at, seen_at FROM chat_messages ' +
+        "WHERE conversation_id = ? AND sender = 'visitor' ORDER BY id ASC"
+      ).all(conversation.id).map((r) => ({
+        id: r.id, deliveredAt: r.delivered_at, seenAt: r.seen_at || null,
+      }));
     }
     return sendJson(res, 200, {
       id: conversation.id,
       status: conversation.status,
       unreadForVisitor,
-      messages: rows.map(chatMessageToJson),
+      messages: freshRows.map(chatMessageToJson),
+      statuses,
     });
   }
 
@@ -946,7 +1009,16 @@ server.listen(PORT, () => {
   console.log('Staff inbox:  http://localhost:' + PORT + '/admin.html');
   console.log('Live chat:    chat bubble on the website, replies in the staff inbox page');
   console.log('Admin login:  http://localhost:' + PORT + '/login.html  (username: ' + ADMIN_USERNAME + ')');
-  if (USING_DEFAULT_PASSWORD) console.log('WARNING: using the default admin password from README.md — set ADMIN_PASSWORD before going live!');
+  if (USING_TEMPORARY_PASSWORD) {
+    console.log('');
+    console.log('  ADMIN TEMPORARY PASSWORD (only shown here, changes every restart):');
+    console.log('    Username: ' + ADMIN_USERNAME);
+    console.log('    Password: ' + ADMIN_PASSWORD);
+    console.log('  For a permanent password, copy .env.example to .env,');
+    console.log('  set ADMIN_PASSWORD to your own password, and restart.');
+    console.log('  Never upload your real .env file to GitHub.');
+    console.log('');
+  }
   console.log('Database:     ' + DB_PATH);
   console.log('Auto SMS:     ' + (twilioConfigured ? 'Twilio configured — replies by text are sent automatically' : 'not configured — "Send by Text" opens your SMS app instead (see README)'));
   console.log('Auto email:   ' + (smtpConfigured ? 'SMTP configured — replies by email are sent automatically' : 'not configured — "Send by Email" opens your email app instead (see README)'));
