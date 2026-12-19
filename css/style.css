@@ -42,7 +42,7 @@ h3 {
   font-family: "Barlow Condensed","Inter",system-ui,sans-serif;
   line-height: 1.08;
   margin: 0 0 .55rem;
-  color: var(--navy);
+  color: white;
 }
 
 h2 {
@@ -255,7 +255,7 @@ img {
 }
 
 .main-nav a {
-  color: #dbe7f2;
+  color: #ffffff;
   text-decoration: none;
   padding: 9px 13px;
   border-radius: 9px;
