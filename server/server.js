@@ -2,7 +2,8 @@
  * IBSS website backend — plain Node.js, zero dependencies.
  *
  * What it does:
- *  - Serves the frontend in client/ (index.html, admin.html, css, js, images)
+ *  - Serves the frontend from the project root
+ *    (index.html and admin.html at the root, css/, js/, assets/images/)
  *  - POST /api/quotes        save a quote request (form fields + optional photo)
  *  - GET  /api/quotes        list requests, newest first (?status=New filters)
  *  - PATCH /api/quotes/:id   change status and/or reply note (save only — does NOT send anything to the client)
@@ -38,7 +39,7 @@ const { DatabaseSync } = require('node:sqlite');
 
 const PORT = Number(process.env.PORT || 3000);
 const ROOT = path.join(__dirname, '..');
-const CLIENT_DIR = path.join(ROOT, 'client');
+const PUBLIC_DIR = ROOT; // index.html is at the project root (outside any folder)
 const DB_DIR = path.join(ROOT, 'db');
 const DB_PATH = path.join(DB_DIR, 'ibss.db');
 const UPLOAD_DIR = path.join(__dirname, 'uploads');
@@ -408,8 +409,15 @@ function serveStatic(req, res, url) {
   if (rel.startsWith('/uploads/')) {
     filePath = path.join(UPLOAD_DIR, path.basename(rel));
   } else {
-    filePath = path.normalize(path.join(CLIENT_DIR, rel));
-    if (!filePath.startsWith(CLIENT_DIR)) { res.writeHead(403); return res.end('Forbidden'); }
+    // Only public website files are served. Backend and database
+    // folders (server/, db/) and project files are never served.
+    const isPublic =
+      rel === '/index.html' || rel === '/admin.html' ||
+      rel.startsWith('/css/') || rel.startsWith('/js/') ||
+      rel.startsWith('/assets/');
+    if (!isPublic) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('Not found: ' + rel); }
+    filePath = path.normalize(path.join(PUBLIC_DIR, rel));
+    if (!filePath.startsWith(PUBLIC_DIR)) { res.writeHead(403); return res.end('Forbidden'); }
   }
   fs.readFile(filePath, (err, data) => {
     if (err) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('Not found: ' + rel); }

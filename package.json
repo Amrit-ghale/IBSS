@@ -1,1 +1,14 @@
-{"description":"IBSS website — Cochrane, Ontario. Frontend + backend (Node.js, zero dependencies, SQLite).","engines":{"node":">=22"},"license":"UNLICENSED","main":"server/server.js","name":"ibss-website","private":true,"scripts":{"start":"node server/server.js"},"version":"1.0.0"}
+{
+  "description": "IBSS website \u2014 Cochrane, Ontario. Frontend + backend (Node.js, zero dependencies, SQLite).",
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "UNLICENSED",
+  "main": "server/server.js",
+  "name": "ibss-website",
+  "private": true,
+  "scripts": {
+    "start": "node server/server.js"
+  },
+  "version": "1.0.0"
+}
