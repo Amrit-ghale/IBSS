@@ -120,7 +120,7 @@
 }
 
 .admin-tab:hover {
-  color: var(--navy);
+  color: yellow;
 }
 
 .admin-tab.active {

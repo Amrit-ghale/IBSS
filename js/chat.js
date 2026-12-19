@@ -173,7 +173,7 @@
   // Welcome message (shown in the browser only, not saved).
   addMessage({
     sender: 'staff',
-    message: 'Hi, this is IBSS in Cochrane. How can we help — a renovation, repair, snow removal or lawn care?',
+    message: 'Hi, this is IBSS in Cochrane. How can we help you?',
   });
 
   if (chatId && chatToken) {
