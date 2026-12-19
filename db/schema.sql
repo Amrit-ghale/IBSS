@@ -20,3 +20,59 @@ CREATE TABLE IF NOT EXISTS quote_requests (
 
 CREATE INDEX IF NOT EXISTS idx_quote_requests_status ON quote_requests (status);
 CREATE INDEX IF NOT EXISTS idx_quote_requests_created ON quote_requests (created_at DESC);
+
+-- IBSS live chat. One conversation per visitor, many messages in it.
+-- visitor_token is a secret the visitor's browser keeps, so only that
+-- visitor can read or reply in their own conversation.
+CREATE TABLE IF NOT EXISTS chat_conversations (
+  id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+  visitor_name       TEXT NOT NULL,
+  visitor_token      TEXT NOT NULL UNIQUE,
+  status             TEXT NOT NULL DEFAULT 'Open'
+                     CHECK (status IN ('Open', 'Closed')),
+  unread_for_staff   INTEGER NOT NULL DEFAULT 0,
+  unread_for_visitor INTEGER NOT NULL DEFAULT 0,
+  created_at         TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at         TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  last_message_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  conversation_id INTEGER NOT NULL
+                  REFERENCES chat_conversations(id) ON DELETE CASCADE,
+  sender          TEXT NOT NULL CHECK (sender IN ('visitor', 'staff')),
+  message         TEXT NOT NULL,
+  created_at      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_chat_messages_conversation
+  ON chat_messages (conversation_id, id);
+CREATE INDEX IF NOT EXISTS idx_chat_conversations_last
+  ON chat_conversations (last_message_at DESC);
+
+-- Admin login sessions. Only a hash of the session token is stored.
+CREATE TABLE IF NOT EXISTS admin_sessions (
+  token_hash TEXT PRIMARY KEY,
+  username   TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  expires_at TEXT NOT NULL
+);
+
+-- Services shown on the website. Admin can create / edit / delete these
+-- from the admin page (CRUD). Seeded by server.js on first run.
+CREATE TABLE IF NOT EXISTS services (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  title       TEXT NOT NULL,
+  category    TEXT NOT NULL DEFAULT 'Core'
+              CHECK (category IN ('Core', 'Seasonal')),
+  tag         TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  image       TEXT NOT NULL DEFAULT '',
+  sort_order  INTEGER NOT NULL DEFAULT 0,
+  active      INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+  created_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_services_active_order
+  ON services (active, category, sort_order, id);

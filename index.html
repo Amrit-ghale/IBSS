@@ -6,8 +6,9 @@
 <title>IBSS — Construction, Renovations, Repairs &amp; Seasonal Services | Cochrane, Ontario</title>
 <meta name="description" content="IBSS is a construction and interior renovations business in Cochrane, Ontario, serving Indigenous and non-Indigenous communities across Ontario, including remote locations. Interior renovations, maintenance, exterior repairs, snow removal and lawn care.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/chat.css">
 </head>
 <body id="top">
 <header class="site-header">
@@ -20,8 +21,8 @@
       <a href="#about">About</a>
       <a href="#areas">Areas</a>
       <a href="#faq">FAQ</a>
-      <a href="#quote">Get a Quote</a>
-      <a href="admin.html">Inbox <span class="badge" id="newCount" title="New quote requests"></span></a>
+      <a href="login.html">Admin Login</a>
+      <a class="nav-cta" href="#quote">Get a Quote</a>
     </nav>
   </div>
 </header>
@@ -36,6 +37,11 @@
       <a class="btn" href="tel:123456789">Call 123456789</a>
       <a class="btn ghost" href="#quote">Get a Free Quote</a>
       <a class="btn ghost" href="#services">Our Services</a>
+    </div>
+    <div class="hero-trust">
+      <span>Local to Cochrane</span>
+      <span>Serving communities across Ontario</span>
+      <span>Renovations · Repairs · Seasonal</span>
     </div>
   </div>
 </section>
@@ -54,7 +60,7 @@
     <p class="eyebrow">What We Do</p>
     <h2>Construction, renovations &amp; repairs</h2>
     <p class="lead">Dependable services and top-quality expertise — interior renovations, maintenance and exterior repairs.</p>
-    <div class="grid cols-3">
+    <div class="grid cols-3" id="servicesGrid">
       <article class="card">
         <img src="assets/images/interior.jpg" alt="Worker finishing drywall during an interior renovation">
         <h3>Interior Renovations</h3>
@@ -74,7 +80,7 @@
 
     <h2 style="margin-top:48px">Seasonal Services</h2>
     <p class="lead">Help in every season — winter and summer.</p>
-    <div class="grid cols-2">
+    <div class="grid cols-2" id="seasonalGrid">
       <article class="card">
         <span class="tag winter">Winter — Seasonal</span>
         <img src="assets/images/snow.webp" alt="Tractor with a snow plow clearing a snowy driveway in winter">
@@ -226,7 +232,7 @@
         <div id="quoteError" class="error hidden" role="alert"></div>
       </div>
     </div>
-    <p style="margin-top:20px"><a href="admin.html">IBSS staff: open the Requests Inbox →</a></p>
+    <p style="margin-top:20px"><a href="login.html">IBSS staff: admin login →</a></p>
   </div>
 </section>
 </main>
@@ -239,5 +245,36 @@
   </div>
 </footer>
 <script src="js/app.js"></script>
+<!-- Live Chat (visitor side). Design: css/chat.css · Behaviour: js/chat.js -->
+<button class="chat-launcher" id="chatLauncher" type="button" aria-expanded="false" aria-controls="chatPanel">
+  <span class="chat-dot" aria-hidden="true"></span>
+  Chat with IBSS
+  <span class="chat-unread" id="chatUnread" aria-label="Unread chat replies"></span>
+</button>
+
+<section class="chat-panel" id="chatPanel" aria-label="IBSS live chat">
+  <div class="chat-head">
+    <div>
+      <strong>IBSS Live Chat</strong>
+      <small>Mon–Fri 7 AM–4 PM · Cochrane, Ontario</small>
+    </div>
+    <button class="chat-close" id="chatClose" type="button" aria-label="Close chat">×</button>
+  </div>
+  <div class="chat-messages" id="chatMessages" aria-live="polite"></div>
+  <p class="chat-error" id="chatError" role="alert" style="padding:10px 12px 0;margin:0"></p>
+  <form class="chat-start" id="chatStartForm">
+    <label for="chatName">Your name</label>
+    <input id="chatName" name="name" autocomplete="name" maxlength="60" placeholder="Your name">
+    <label for="chatFirstMessage">Your message</label>
+    <textarea id="chatFirstMessage" name="message" rows="3" maxlength="1000" placeholder="Hi, I need help with…"></textarea>
+    <button class="btn chat-start-btn" type="submit">Start Chat</button>
+    <p class="chat-note">IBSS replies here in this chat. For urgent jobs, call 123456789.</p>
+  </form>
+  <div class="chat-compose" id="chatCompose">
+    <textarea id="chatInput" rows="2" maxlength="1000" placeholder="Write a message… (Enter to send)" aria-label="Write a chat message"></textarea>
+    <button class="chat-send" id="chatSend" type="button">Send</button>
+  </div>
+</section>
+<script src="js/chat.js"></script>
 </body>
 </html>

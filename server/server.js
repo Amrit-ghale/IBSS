@@ -1,5 +1,7 @@
 /**
  * IBSS website backend — plain Node.js, zero dependencies.
+ * Professional version: admin login (session cookie), quote CRUD,
+ * services CRUD, live chat, dashboard stats.
  *
  * What it does:
  *  - Serves the frontend from the project root
@@ -15,6 +17,11 @@
  *                            phone's SMS / email app (sent_via 'sms-app' / 'email-app')
  *                            and the inbox opens that app for the staff member.
  *  - GET  /uploads/<file>    view a photo a client uploaded with a request
+ *  - Live chat: POST /api/chat/start, POST/GET /api/chat/:id/messages
+ *    (visitor, needs their secret token), and staff endpoints under
+ *    /api/chat/conversations (list, read, reply, close/reopen).
+ *    The browser checks for new messages every few seconds (polling),
+ *    so no extra library is needed.
  *
  * Optional automatic sending (nothing is hard-coded, no keys in this file):
  *  - Twilio SMS: TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER
@@ -35,6 +42,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 
 const PORT = Number(process.env.PORT || 3000);
@@ -44,6 +52,83 @@ const DB_DIR = path.join(ROOT, 'db');
 const DB_PATH = path.join(DB_DIR, 'ibss.db');
 const UPLOAD_DIR = path.join(__dirname, 'uploads');
 const MAX_BODY_BYTES = 10 * 1024 * 1024; // 10 MB — enough for one phone photo
+
+// Optional .env file in the project root (ADMIN_USERNAME, ADMIN_PASSWORD).
+// Real environment variables win over .env. Never commit a real .env to GitHub.
+try {
+  const envText = fs.readFileSync(path.join(ROOT, '.env'), 'utf8');
+  for (const line of envText.split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+    if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
+  }
+} catch { /* no .env file — fine */ }
+
+// ---------- admin login ----------
+// Change these before going live: set ADMIN_USERNAME and ADMIN_PASSWORD
+// in the environment or in a local .env file (see .env.example / README).
+const ADMIN_USERNAME = process.env.ADMIN_USERNAME || 'admin';
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'IBSS@2026';
+const USING_DEFAULT_PASSWORD = !process.env.ADMIN_PASSWORD;
+const SESSION_COOKIE = 'ibss_session';
+const SESSION_MAX_AGE_SECONDS = 8 * 60 * 60; // 8 hours
+// Hash the password at startup with scrypt + a random salt. The plain
+// password is never stored in the database or sent to the browser.
+const ADMIN_SALT = crypto.randomBytes(16);
+const ADMIN_PASSWORD_HASH = crypto.scryptSync(ADMIN_PASSWORD, ADMIN_SALT, 64);
+
+function passwordMatches(candidate) {
+  const hash = crypto.scryptSync(String(candidate || ''), ADMIN_SALT, 64);
+  return crypto.timingSafeEqual(hash, ADMIN_PASSWORD_HASH);
+}
+function sessionTokenHash(token) {
+  return crypto.createHash('sha256').update(String(token)).digest('hex');
+}
+function parseCookies(req) {
+  const out = {};
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return out;
+}
+function currentAdmin(req) {
+  const token = parseCookies(req)[SESSION_COOKIE];
+  if (!token) return null;
+  const row = db.prepare(
+    'SELECT * FROM admin_sessions WHERE token_hash = ? AND expires_at > CURRENT_TIMESTAMP'
+  ).get(sessionTokenHash(token));
+  return row ? { username: row.username } : null;
+}
+function requireAdmin(req, res) {
+  const admin = currentAdmin(req);
+  if (!admin) {
+    sendError(res, 401, 'Please log in first.');
+    return null;
+  }
+  return admin;
+}
+function setSessionCookie(req, res, token) {
+  const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
+  res.setHeader('Set-Cookie',
+    SESSION_COOKIE + '=' + encodeURIComponent(token) +
+    '; HttpOnly; Path=/; SameSite=Lax; Max-Age=' + SESSION_MAX_AGE_SECONDS + secure);
+}
+function clearSessionCookie(res) {
+  res.setHeader('Set-Cookie', SESSION_COOKIE + '=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0');
+}
+// Simple login rate limit: 10 failed tries per IP per 15 minutes.
+const loginAttempts = new Map();
+function loginBlocked(ip) {
+  const now = Date.now();
+  const rows = (loginAttempts.get(ip) || []).filter((ts) => now - ts < 15 * 60 * 1000);
+  loginAttempts.set(ip, rows);
+  return rows.length >= 10;
+}
+function recordLoginFailure(ip) {
+  const rows = loginAttempts.get(ip) || [];
+  rows.push(Date.now());
+  loginAttempts.set(ip, rows);
+}
 
 // Optional automatic sending — all from environment variables, never hard-coded.
 const TWILIO = {
@@ -196,6 +281,24 @@ function sendViaSmtp(toEmail, subject, text) {
   });
 }
 
+
+// Seed the services table once, from the services already on the website.
+// After that, the admin page CRUD controls what shows on the site.
+if (db.prepare('SELECT COUNT(*) AS n FROM services').get().n === 0) {
+  const seedService = db.prepare(
+    'INSERT INTO services (title, category, tag, description, image, sort_order) VALUES (?, ?, ?, ?, ?, ?)'
+  );
+  [
+    ['Interior Renovations', 'Core', '', 'Kitchens and bathrooms\nDrywall, painting and flooring\nBasements and room upgrades', 'assets/images/interior.jpg', 1],
+    ['Maintenance & Repairs', 'Core', '', 'Doors, windows and fixtures\nGeneral building maintenance\nSmall fixes and ongoing upkeep', 'assets/images/maintenance.webp', 2],
+    ['Exterior Repairs', 'Core', '', 'Siding and exterior fixes\nDecks, steps and entrances\nWeather and wear repairs', 'assets/images/exterior.jpg', 3],
+    ['Snow Removal', 'Seasonal', 'Winter — Seasonal', 'Driveway and walkway clearing\nRegular visits through winter\nSafe access in snow and ice', 'assets/images/snow.webp', 1],
+    ['Lawn Care', 'Seasonal', 'Summer — Seasonal', 'Mowing and trimming\nYard clean-up\nRegular summer visits', 'assets/images/lawn.jpg', 2],
+  ].forEach((row) => seedService.run(...row));
+}
+// Clean up expired login sessions on startup.
+db.prepare('DELETE FROM admin_sessions WHERE expires_at <= CURRENT_TIMESTAMP').run();
+
 // ---------- helpers ----------
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -266,8 +369,9 @@ function safeFileName(original) {
 
 // ---------- API ----------
 async function handleApi(req, res, url) {
-  // GET /api/quotes[?status=New]
+  // GET /api/quotes[?status=New] — ADMIN ONLY (login required)
   if (req.method === 'GET' && url.pathname === '/api/quotes') {
+    if (!requireAdmin(req, res)) return;
     const status = url.searchParams.get('status');
     let rows;
     if (status) {
@@ -326,6 +430,7 @@ async function handleApi(req, res, url) {
   // PATCH /api/quotes/:id — { status?, replyNote? }
   const patchMatch = url.pathname.match(/^\/api\/quotes\/(\d+)$/);
   if (req.method === 'PATCH' && patchMatch) {
+    if (!requireAdmin(req, res)) return;
     const id = Number(patchMatch[1]);
     const existing = db.prepare('SELECT * FROM quote_requests WHERE id = ?').get(id);
     if (!existing) return sendError(res, 404, 'No quote request with id ' + id);
@@ -333,12 +438,29 @@ async function handleApi(req, res, url) {
     try { body = await readBody(req); } catch (e) { return sendError(res, 413, e.message); }
     let patch;
     try { patch = JSON.parse(body.toString('utf8') || '{}'); }
-    catch { return sendError(res, 400, 'Body must be JSON: {"status": "...", "replyNote": "..."}'); }
+    catch { return sendError(res, 400, 'Body must be JSON'); }
+    // Full CRUD update: admin can edit every field, not only status/reply.
+    const pick = (key, current, max) =>
+      patch[key] !== undefined ? String(patch[key]).trim().slice(0, max) : current;
+    const name = pick('name', existing.name, 120);
+    const phone = pick('phone', existing.phone, 60);
+    const email = pick('email', existing.email, 160);
+    const service = pick('service', existing.service, 120);
+    const town = pick('town', existing.town, 120);
+    const details = pick('details', existing.details, 4000);
     const status = patch.status !== undefined ? String(patch.status) : existing.status;
-    const replyNote = patch.replyNote !== undefined ? String(patch.replyNote) : existing.reply_note;
+    const replyNote = patch.replyNote !== undefined ? String(patch.replyNote).slice(0, 4000) : existing.reply_note;
+    if (!name || !phone || !service || !details) {
+      return sendError(res, 400, 'Name, phone, service and details are all required.');
+    }
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      return sendError(res, 400, 'That email address does not look right.');
+    }
     if (!STATUSES.includes(status)) return sendError(res, 400, 'Unknown status. Use: ' + STATUSES.join(', '));
-    db.prepare('UPDATE quote_requests SET status = ?, reply_note = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
-      .run(status, replyNote, id);
+    db.prepare(
+      'UPDATE quote_requests SET name = ?, phone = ?, email = ?, service = ?, town = ?, details = ?, ' +
+      'status = ?, reply_note = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
+    ).run(name, phone, email, service, town, details, status, replyNote, id);
     const updated = db.prepare('SELECT * FROM quote_requests WHERE id = ?').get(id);
     return sendJson(res, 200, rowToJson(updated));
   }
@@ -353,6 +475,7 @@ async function handleApi(req, res, url) {
   // recorded as sent: the server returns 502 and the inbox can fall back.
   const sendMatch = url.pathname.match(/^\/api\/quotes\/(\d+)\/send-reply$/);
   if (req.method === 'POST' && sendMatch) {
+    if (!requireAdmin(req, res)) return;
     const id = Number(sendMatch[1]);
     const existing = db.prepare('SELECT * FROM quote_requests WHERE id = ?').get(id);
     if (!existing) return sendError(res, 404, 'No quote request with id ' + id);
@@ -400,10 +523,386 @@ async function handleApi(req, res, url) {
   return sendError(res, 404, 'Unknown API route: ' + req.method + ' ' + url.pathname);
 }
 
+
+// ---------- live chat API ----------
+// Visitor endpoints need the conversation's secret token, so one visitor
+// cannot read another visitor's chat by guessing an id.
+// Staff endpoints have no login yet — same as the Requests Inbox.
+// Keep the server private, or add a password before going live.
+
+function chatMessageToJson(row) {
+  return {
+    id: row.id,
+    conversationId: row.conversation_id,
+    sender: row.sender,
+    message: row.message,
+    created_at: row.created_at,
+  };
+}
+
+async function readJsonBody(req) {
+  const body = await readBody(req);
+  try { return JSON.parse(body.toString('utf8') || '{}'); }
+  catch { return null; }
+}
+
+function cleanChatText(value, maxLength) {
+  return String(value == null ? '' : value).trim().slice(0, maxLength);
+}
+
+function getConversation(id) {
+  return db.prepare('SELECT * FROM chat_conversations WHERE id = ?').get(id);
+}
+
+function addChatMessage(conversationId, sender, message) {
+  const info = db.prepare(
+    'INSERT INTO chat_messages (conversation_id, sender, message) VALUES (?, ?, ?)'
+  ).run(conversationId, sender, message);
+  if (sender === 'visitor') {
+    db.prepare(
+      "UPDATE chat_conversations SET status = 'Open', unread_for_staff = unread_for_staff + 1, " +
+      'last_message_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
+    ).run(conversationId);
+  } else {
+    db.prepare(
+      "UPDATE chat_conversations SET status = 'Open', unread_for_visitor = unread_for_visitor + 1, " +
+      'last_message_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
+    ).run(conversationId);
+  }
+  return db.prepare('SELECT * FROM chat_messages WHERE id = ?').get(Number(info.lastInsertRowid));
+}
+
+async function handleChatApi(req, res, url) {
+  // POST /api/chat/start — visitor starts a conversation
+  if (req.method === 'POST' && url.pathname === '/api/chat/start') {
+    const payload = await readJsonBody(req);
+    if (!payload) return sendError(res, 400, 'Body must be JSON');
+    const name = cleanChatText(payload.name, 60);
+    const message = cleanChatText(payload.message, 1000);
+    if (!name) return sendError(res, 400, 'Please write your name first.');
+    if (!message) return sendError(res, 400, 'Please write a message first.');
+    const token = crypto.randomBytes(24).toString('hex');
+    const info = db.prepare(
+      'INSERT INTO chat_conversations (visitor_name, visitor_token) VALUES (?, ?)'
+    ).run(name, token);
+    const conversationId = Number(info.lastInsertRowid);
+    const first = addChatMessage(conversationId, 'visitor', message);
+    return sendJson(res, 201, {
+      id: conversationId,
+      token,
+      visitorName: name,
+      status: 'Open',
+      messages: [chatMessageToJson(first)],
+    });
+  }
+
+  // Staff: GET /api/chat/conversations — list, newest activity first (ADMIN ONLY)
+  if (req.method === 'GET' && url.pathname === '/api/chat/conversations') {
+    if (!requireAdmin(req, res)) return;
+    const rows = db.prepare(
+      'SELECT c.*, (SELECT message FROM chat_messages WHERE conversation_id = c.id ORDER BY id DESC LIMIT 1) AS last_message ' +
+      'FROM chat_conversations c ORDER BY c.last_message_at DESC, c.id DESC'
+    ).all();
+    return sendJson(res, 200, rows.map((c) => ({
+      id: c.id,
+      visitorName: c.visitor_name,
+      status: c.status,
+      unreadForStaff: c.unread_for_staff,
+      lastMessage: c.last_message || '',
+      lastMessageAt: c.last_message_at,
+      createdAt: c.created_at,
+    })));
+  }
+
+  // Staff: GET /api/chat/conversations/:id/messages?after=<lastMessageId>
+  let match = url.pathname.match(/^\/api\/chat\/conversations\/(\d+)\/messages$/);
+  if (req.method === 'GET' && match) {
+    if (!requireAdmin(req, res)) return;
+    const conversation = getConversation(Number(match[1]));
+    if (!conversation) return sendError(res, 404, 'No chat conversation with id ' + match[1]);
+    const after = Number(url.searchParams.get('after') || 0);
+    const rows = db.prepare(
+      'SELECT * FROM chat_messages WHERE conversation_id = ? AND id > ? ORDER BY id ASC'
+    ).all(conversation.id, after);
+    db.prepare('UPDATE chat_conversations SET unread_for_staff = 0 WHERE id = ?').run(conversation.id);
+    return sendJson(res, 200, {
+      id: conversation.id,
+      visitorName: conversation.visitor_name,
+      status: conversation.status,
+      messages: rows.map(chatMessageToJson),
+    });
+  }
+
+  // Staff: POST /api/chat/conversations/:id/reply
+  match = url.pathname.match(/^\/api\/chat\/conversations\/(\d+)\/reply$/);
+  if (req.method === 'POST' && match) {
+    if (!requireAdmin(req, res)) return;
+    const conversation = getConversation(Number(match[1]));
+    if (!conversation) return sendError(res, 404, 'No chat conversation with id ' + match[1]);
+    const payload = await readJsonBody(req);
+    if (!payload) return sendError(res, 400, 'Body must be JSON');
+    const message = cleanChatText(payload.message, 1000);
+    if (!message) return sendError(res, 400, 'Please write a reply first.');
+    const saved = addChatMessage(conversation.id, 'staff', message);
+    return sendJson(res, 201, { message: chatMessageToJson(saved) });
+  }
+
+  // Staff: PATCH /api/chat/conversations/:id — { status: 'Open' | 'Closed' }
+  match = url.pathname.match(/^\/api\/chat\/conversations\/(\d+)$/);
+  if (req.method === 'DELETE' && match) {
+    if (!requireAdmin(req, res)) return;
+    const conversation = getConversation(Number(match[1]));
+    if (!conversation) return sendError(res, 404, 'No chat conversation with id ' + match[1]);
+    db.prepare('DELETE FROM chat_messages WHERE conversation_id = ?').run(conversation.id);
+    db.prepare('DELETE FROM chat_conversations WHERE id = ?').run(conversation.id);
+    return sendJson(res, 200, { deleted: true, id: conversation.id });
+  }
+  if (req.method === 'PATCH' && match) {
+    if (!requireAdmin(req, res)) return;
+    const conversation = getConversation(Number(match[1]));
+    if (!conversation) return sendError(res, 404, 'No chat conversation with id ' + match[1]);
+    const payload = await readJsonBody(req);
+    if (!payload) return sendError(res, 400, 'Body must be JSON');
+    const status = String(payload.status || '');
+    if (!['Open', 'Closed'].includes(status)) {
+      return sendError(res, 400, 'Status must be Open or Closed.');
+    }
+    db.prepare(
+      'UPDATE chat_conversations SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
+    ).run(status, conversation.id);
+    return sendJson(res, 200, { id: conversation.id, status });
+  }
+
+  // Visitor: GET /api/chat/:id/messages?token=...&after=<lastMessageId>
+  match = url.pathname.match(/^\/api\/chat\/(\d+)\/messages$/);
+  if (req.method === 'GET' && match) {
+    const conversation = getConversation(Number(match[1]));
+    const token = url.searchParams.get('token') || '';
+    if (!conversation || token !== conversation.visitor_token) {
+      return sendError(res, 403, 'This chat link is not valid. Please start a new chat.');
+    }
+    const after = Number(url.searchParams.get('after') || 0);
+    const rows = db.prepare(
+      'SELECT * FROM chat_messages WHERE conversation_id = ? AND id > ? ORDER BY id ASC'
+    ).all(conversation.id, after);
+    const unreadForVisitor = conversation.unread_for_visitor;
+    // Reading the messages clears the visitor's unread count. The count
+    // before clearing is returned so the closed panel can show a badge.
+    if (rows.some((r) => r.sender === 'staff')) {
+      db.prepare('UPDATE chat_conversations SET unread_for_visitor = 0 WHERE id = ?').run(conversation.id);
+    }
+    return sendJson(res, 200, {
+      id: conversation.id,
+      status: conversation.status,
+      unreadForVisitor,
+      messages: rows.map(chatMessageToJson),
+    });
+  }
+
+  // Visitor: POST /api/chat/:id/messages — { token, message }
+  if (req.method === 'POST' && match) {
+    const conversation = getConversation(Number(match[1]));
+    const payload = await readJsonBody(req);
+    if (!payload) return sendError(res, 400, 'Body must be JSON');
+    if (!conversation || String(payload.token || '') !== conversation.visitor_token) {
+      return sendError(res, 403, 'This chat link is not valid. Please start a new chat.');
+    }
+    const message = cleanChatText(payload.message, 1000);
+    if (!message) return sendError(res, 400, 'Please write a message first.');
+    const saved = addChatMessage(conversation.id, 'visitor', message);
+    return sendJson(res, 201, { message: chatMessageToJson(saved) });
+  }
+
+  return sendError(res, 404, 'Unknown chat route: ' + req.method + ' ' + url.pathname);
+}
+
+
+// ---------- admin login API ----------
+async function handleAuthApi(req, res, url) {
+  if (req.method === 'GET' && url.pathname === '/api/auth/me') {
+    const admin = currentAdmin(req);
+    if (!admin) return sendError(res, 401, 'Please log in first.');
+    return sendJson(res, 200, { username: admin.username });
+  }
+  if (req.method === 'POST' && url.pathname === '/api/auth/login') {
+    const ip = req.socket.remoteAddress || 'unknown';
+    if (loginBlocked(ip)) {
+      return sendError(res, 429, 'Too many failed login tries. Wait 15 minutes and try again.');
+    }
+    const payload = await readJsonBody(req);
+    if (!payload) return sendError(res, 400, 'Body must be JSON');
+    const username = String(payload.username || '').trim();
+    const password = String(payload.password || '');
+    if (username !== ADMIN_USERNAME || !passwordMatches(password)) {
+      recordLoginFailure(ip);
+      return sendError(res, 401, 'Wrong username or password.');
+    }
+    loginAttempts.delete(ip);
+    const token = crypto.randomBytes(32).toString('hex');
+    const expires = new Date(Date.now() + SESSION_MAX_AGE_SECONDS * 1000)
+      .toISOString().replace('T', ' ').slice(0, 19);
+    db.prepare(
+      'INSERT INTO admin_sessions (token_hash, username, expires_at) VALUES (?, ?, ?)'
+    ).run(sessionTokenHash(token), username, expires);
+    setSessionCookie(req, res, token);
+    return sendJson(res, 200, { username });
+  }
+  if (req.method === 'POST' && url.pathname === '/api/auth/logout') {
+    const token = parseCookies(req)[SESSION_COOKIE];
+    if (token) db.prepare('DELETE FROM admin_sessions WHERE token_hash = ?').run(sessionTokenHash(token));
+    clearSessionCookie(res);
+    return sendJson(res, 200, { loggedOut: true });
+  }
+  return sendError(res, 404, 'Unknown auth route: ' + req.method + ' ' + url.pathname);
+}
+
+// ---------- services CRUD API ----------
+// GET is public (website shows active services). Create/update/delete
+// are admin-only. ?all=1 (admin) also returns inactive services.
+function serviceToJson(row) {
+  return {
+    id: row.id, title: row.title, category: row.category, tag: row.tag,
+    description: row.description, image: row.image,
+    sortOrder: row.sort_order, active: Boolean(row.active),
+    created_at: row.created_at, updated_at: row.updated_at,
+  };
+}
+function cleanService(payload, existing) {
+  const pick = (key, current, max) =>
+    payload[key] !== undefined ? String(payload[key]).trim().slice(0, max) : current;
+  return {
+    title: pick('title', existing ? existing.title : '', 120),
+    category: pick('category', existing ? existing.category : 'Core', 20),
+    tag: pick('tag', existing ? existing.tag : '', 80),
+    description: pick('description', existing ? existing.description : '', 2000),
+    image: pick('image', existing ? existing.image : '', 300),
+    sortOrder: payload.sortOrder !== undefined
+      ? Math.max(0, Math.min(999, Number(payload.sortOrder) || 0))
+      : (existing ? existing.sort_order : 0),
+    active: payload.active !== undefined
+      ? (payload.active ? 1 : 0)
+      : (existing ? existing.active : 1),
+  };
+}
+async function handleServicesApi(req, res, url) {
+  if (req.method === 'GET' && url.pathname === '/api/services') {
+    const wantAll = url.searchParams.get('all') === '1';
+    if (wantAll && !requireAdmin(req, res)) return;
+    const rows = wantAll
+      ? db.prepare('SELECT * FROM services ORDER BY category, sort_order, id').all()
+      : db.prepare('SELECT * FROM services WHERE active = 1 ORDER BY category, sort_order, id').all();
+    return sendJson(res, 200, rows.map(serviceToJson));
+  }
+  if (req.method === 'POST' && url.pathname === '/api/services') {
+    if (!requireAdmin(req, res)) return;
+    const payload = await readJsonBody(req);
+    if (!payload) return sendError(res, 400, 'Body must be JSON');
+    const s = cleanService(payload, null);
+    if (!s.title) return sendError(res, 400, 'Service title is required.');
+    if (!['Core', 'Seasonal'].includes(s.category)) {
+      return sendError(res, 400, 'Category must be Core or Seasonal.');
+    }
+    const info = db.prepare(
+      'INSERT INTO services (title, category, tag, description, image, sort_order, active) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    ).run(s.title, s.category, s.tag, s.description, s.image, s.sortOrder, s.active);
+    const saved = db.prepare('SELECT * FROM services WHERE id = ?').get(Number(info.lastInsertRowid));
+    return sendJson(res, 201, serviceToJson(saved));
+  }
+  const match = url.pathname.match(/^\/api\/services\/(\d+)$/);
+  if (match && (req.method === 'PATCH' || req.method === 'DELETE')) {
+    if (!requireAdmin(req, res)) return;
+    const existing = db.prepare('SELECT * FROM services WHERE id = ?').get(Number(match[1]));
+    if (!existing) return sendError(res, 404, 'No service with id ' + match[1]);
+    if (req.method === 'DELETE') {
+      db.prepare('DELETE FROM services WHERE id = ?').run(existing.id);
+      return sendJson(res, 200, { deleted: true, id: existing.id });
+    }
+    const payload = await readJsonBody(req);
+    if (!payload) return sendError(res, 400, 'Body must be JSON');
+    const s = cleanService(payload, existing);
+    if (!s.title) return sendError(res, 400, 'Service title is required.');
+    if (!['Core', 'Seasonal'].includes(s.category)) {
+      return sendError(res, 400, 'Category must be Core or Seasonal.');
+    }
+    db.prepare(
+      'UPDATE services SET title = ?, category = ?, tag = ?, description = ?, image = ?, ' +
+      'sort_order = ?, active = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
+    ).run(s.title, s.category, s.tag, s.description, s.image, s.sortOrder, s.active, existing.id);
+    const saved = db.prepare('SELECT * FROM services WHERE id = ?').get(existing.id);
+    return sendJson(res, 200, serviceToJson(saved));
+  }
+  return sendError(res, 404, 'Unknown services route: ' + req.method + ' ' + url.pathname);
+}
+
+// ---------- admin CRUD extras: dashboard, manual quote create, quote read/delete ----------
+async function handleAdminApi(req, res, url) {
+  if (!requireAdmin(req, res)) return;
+
+  if (req.method === 'GET' && url.pathname === '/api/admin/stats') {
+    const count = (sql) => db.prepare(sql).get().n;
+    return sendJson(res, 200, {
+      totalQuotes: count('SELECT COUNT(*) AS n FROM quote_requests'),
+      newQuotes: count("SELECT COUNT(*) AS n FROM quote_requests WHERE status = 'New'"),
+      openChats: count("SELECT COUNT(*) AS n FROM chat_conversations WHERE status = 'Open'"),
+      unreadChats: count('SELECT COALESCE(SUM(unread_for_staff), 0) AS n FROM chat_conversations'),
+      totalServices: count('SELECT COUNT(*) AS n FROM services'),
+      activeServices: count('SELECT COUNT(*) AS n FROM services WHERE active = 1'),
+    });
+  }
+
+  // Admin creates a quote request manually (e.g. a phone call).
+  if (req.method === 'POST' && url.pathname === '/api/admin/quotes') {
+    const payload = await readJsonBody(req);
+    if (!payload) return sendError(res, 400, 'Body must be JSON');
+    const name = String(payload.name || '').trim().slice(0, 120);
+    const phone = String(payload.phone || '').trim().slice(0, 60);
+    const email = String(payload.email || '').trim().slice(0, 160);
+    const service = String(payload.service || '').trim().slice(0, 120);
+    const town = String(payload.town || '').trim().slice(0, 120);
+    const details = String(payload.details || '').trim().slice(0, 4000);
+    const status = STATUSES.includes(payload.status) ? payload.status : 'New';
+    if (!name || !phone || !service || !details) {
+      return sendError(res, 400, 'Name, phone, service and details are all required.');
+    }
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return sendError(res, 400, 'That email address does not look right.');
+    }
+    const info = db.prepare(
+      'INSERT INTO quote_requests (name, phone, email, service, town, details, status) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    ).run(name, phone, email, service, town, details, status);
+    const saved = db.prepare('SELECT * FROM quote_requests WHERE id = ?').get(Number(info.lastInsertRowid));
+    return sendJson(res, 201, rowToJson(saved));
+  }
+
+  const quoteMatch = url.pathname.match(/^\/api\/admin\/quotes\/(\d+)$/);
+  if (quoteMatch && req.method === 'GET') {
+    const row = db.prepare('SELECT * FROM quote_requests WHERE id = ?').get(Number(quoteMatch[1]));
+    if (!row) return sendError(res, 404, 'No quote request with id ' + quoteMatch[1]);
+    return sendJson(res, 200, rowToJson(row));
+  }
+  if (quoteMatch && req.method === 'DELETE') {
+    const row = db.prepare('SELECT * FROM quote_requests WHERE id = ?').get(Number(quoteMatch[1]));
+    if (!row) return sendError(res, 404, 'No quote request with id ' + quoteMatch[1]);
+    db.prepare('DELETE FROM quote_requests WHERE id = ?').run(row.id);
+    return sendJson(res, 200, { deleted: true, id: row.id });
+  }
+
+  return sendError(res, 404, 'Unknown admin route: ' + req.method + ' ' + url.pathname);
+}
+
 // ---------- static files ----------
 function serveStatic(req, res, url) {
   let rel = decodeURIComponent(url.pathname);
   if (rel === '/') rel = '/index.html';
+  // Admin page needs login; login page sends logged-in staff to admin.
+  if (rel === '/admin.html' && !currentAdmin(req)) {
+    res.writeHead(302, { Location: '/login.html' });
+    return res.end();
+  }
+  if (rel === '/login.html' && currentAdmin(req)) {
+    res.writeHead(302, { Location: '/admin.html' });
+    return res.end();
+  }
   // Uploaded photos live under /uploads/
   let filePath;
   if (rel.startsWith('/uploads/')) {
@@ -412,7 +911,7 @@ function serveStatic(req, res, url) {
     // Only public website files are served. Backend and database
     // folders (server/, db/) and project files are never served.
     const isPublic =
-      rel === '/index.html' || rel === '/admin.html' ||
+      rel === '/index.html' || rel === '/admin.html' || rel === '/login.html' ||
       rel.startsWith('/css/') || rel.startsWith('/js/') ||
       rel.startsWith('/assets/');
     if (!isPublic) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('Not found: ' + rel); }
@@ -429,6 +928,10 @@ function serveStatic(req, res, url) {
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
+    if (url.pathname.startsWith('/api/auth/')) return await handleAuthApi(req, res, url);
+    if (url.pathname.startsWith('/api/chat/')) return await handleChatApi(req, res, url);
+    if (url.pathname.startsWith('/api/services')) return await handleServicesApi(req, res, url);
+    if (url.pathname.startsWith('/api/admin/')) return await handleAdminApi(req, res, url);
     if (url.pathname.startsWith('/api/')) return await handleApi(req, res, url);
     return serveStatic(req, res, url);
   } catch (err) {
@@ -441,6 +944,9 @@ server.listen(PORT, () => {
   console.log('IBSS website running at http://localhost:' + PORT);
   console.log('Public site:  http://localhost:' + PORT + '/');
   console.log('Staff inbox:  http://localhost:' + PORT + '/admin.html');
+  console.log('Live chat:    chat bubble on the website, replies in the staff inbox page');
+  console.log('Admin login:  http://localhost:' + PORT + '/login.html  (username: ' + ADMIN_USERNAME + ')');
+  if (USING_DEFAULT_PASSWORD) console.log('WARNING: using the default admin password from README.md — set ADMIN_PASSWORD before going live!');
   console.log('Database:     ' + DB_PATH);
   console.log('Auto SMS:     ' + (twilioConfigured ? 'Twilio configured — replies by text are sent automatically' : 'not configured — "Send by Text" opens your SMS app instead (see README)'));
   console.log('Auto email:   ' + (smtpConfigured ? 'SMTP configured — replies by email are sent automatically' : 'not configured — "Send by Email" opens your email app instead (see README)'));

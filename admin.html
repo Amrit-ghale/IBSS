@@ -3,50 +3,185 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Requests Inbox — IBSS</title>
-<meta name="description" content="IBSS staff inbox: see quote requests, call clients back, save a reply note, and move each request from New to Done.">
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<title>Admin Dashboard — IBSS</title>
+<meta name="description" content="IBSS staff dashboard: quote requests, live chat and services.">
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/chat.css">
+<link rel="stylesheet" href="css/admin.css">
 </head>
-<body>
-<header class="site-header">
-  <div class="container header-inner">
+<body class="admin-body">
+
+<header class="admin-topbar">
+  <div class="container admin-topbar-inner">
     <a class="logo" href="index.html">IBSS<span>.</span></a>
-    <nav class="main-nav" id="mainNav" aria-label="Main navigation" style="display:flex">
-      <a href="index.html">← Back to Website</a>
-      <a href="index.html#quote">Get a Quote Form</a>
-    </nav>
+    <span class="admin-title">Admin Dashboard</span>
+    <div class="admin-user">
+      <span id="adminUsername">Staff</span>
+      <a class="btn small ghost" href="index.html">View Website</a>
+      <button class="btn small" id="logoutBtn" type="button">Log Out</button>
+    </div>
   </div>
 </header>
 
-<main class="section">
-  <div class="container">
-    <p class="eyebrow">For IBSS Staff Only</p>
-    <h2>Requests Inbox <span class="badge" id="newCount" title="New quote requests"></span></h2>
-    <p class="lead">Every quote request from the website lands here. Newest first. Tap to call the client, write a reply, then send it — and move the request along: New → Contacted → Quoted → Done.</p>
-    <p class="form-note"><strong>How replies work:</strong> saving a reply note alone does <strong>not</strong> reach the client. Use <strong>“Send by Text (SMS)”</strong> or <strong>“Send by Email”</strong> on a request — that records the reply as sent, and either sends it automatically (only if Twilio for text / SMTP for email is set up — see README.md) or opens your phone's SMS / email app with the message pre-filled, so you press Send there to actually deliver it.</p>
-    <p class="form-note"><strong>Note:</strong> this inbox has no login yet — anyone who can open this page on your computer or server can see the requests. Keep the server private, or add a password (see README.md, “Keeping the inbox private”).</p>
+<main class="admin-wrap">
+  <p class="eyebrow">For IBSS Staff Only</p>
+  <h1>Dashboard</h1>
+  <p class="admin-sub">Quote requests, live chat and website services — all in one place.
+  Create, read, update and delete (CRUD) from here. Changes to services show on the website right away.</p>
 
-    <div class="toolbar" role="group" aria-label="Filter by status">
-      <button class="filter-btn active" data-filter="All">All</button>
-      <button class="filter-btn" data-filter="New">New</button>
-      <button class="filter-btn" data-filter="Contacted">Contacted</button>
-      <button class="filter-btn" data-filter="Quoted">Quoted</button>
-      <button class="filter-btn" data-filter="Done">Done</button>
+  <div class="stat-grid" aria-label="Dashboard numbers">
+    <div class="stat-card"><strong id="statNewQuotes">–</strong><span>New quote requests</span></div>
+    <div class="stat-card"><strong id="statTotalQuotes">–</strong><span>Total quote requests</span></div>
+    <div class="stat-card"><strong id="statOpenChats">–</strong><span>Open live chats</span></div>
+    <div class="stat-card"><strong id="statServices">–</strong><span>Active services</span></div>
+  </div>
+
+  <nav class="admin-tabs" aria-label="Admin sections">
+    <button class="admin-tab active" type="button" data-tab="quotes">Quote Requests <span class="badge" id="newCount"></span></button>
+    <button class="admin-tab" type="button" data-tab="chat">Live Chat <span class="badge" id="chatNewCount"></span></button>
+    <button class="admin-tab" type="button" data-tab="services">Services (CRUD)</button>
+  </nav>
+
+  <!-- ============ QUOTE REQUESTS: CREATE / READ / UPDATE / DELETE ============ -->
+  <section class="admin-panel active" id="panel-quotes" aria-label="Quote requests">
+    <div class="panel-head">
+      <h2>Quote Requests</h2>
+      <button class="btn" id="addQuoteBtn" type="button">+ Add Request Manually</button>
+    </div>
+    <p class="lead">Every quote request from the website lands here, newest first.
+    You can also add a phone request yourself, edit any request, or delete it.</p>
+    <p class="form-note"><strong>How replies work:</strong> saving a reply note alone does <strong>not</strong> reach the client.
+    Use <strong>“Send by Text”</strong> or <strong>“Send by Email”</strong> — that records the reply as sent, and either sends it
+    automatically (only if Twilio / SMTP is set up — see README.md) or opens your SMS / email app pre-filled.</p>
+
+    <div class="search-row">
+      <input id="quoteSearch" type="search" placeholder="Search name, phone, service or town…" aria-label="Search quote requests">
+      <select id="quoteFilter" aria-label="Filter by status">
+        <option value="All">All statuses</option>
+        <option value="New">New</option>
+        <option value="Contacted">Contacted</option>
+        <option value="Quoted">Quoted</option>
+        <option value="Done">Done</option>
+      </select>
       <button class="btn small secondary" id="refreshBtn" type="button">Refresh</button>
     </div>
 
     <div id="inboxError" class="error hidden" role="alert"></div>
     <div id="inboxList"><p class="empty">Loading requests…</p></div>
-  </div>
+  </section>
+
+  <!-- ============ LIVE CHAT ============ -->
+  <section class="admin-panel" id="panel-chat" aria-label="Live chat">
+    <div class="panel-head"><h2>Live Chat</h2></div>
+    <p class="lead">Visitors chat from the bubble on the website. Pick a conversation,
+    write a reply, and press Send — the visitor sees it in their chat window.
+    This list updates automatically every few seconds.</p>
+    <div id="adminChatError" class="error hidden" role="alert"></div>
+    <div class="admin-chat-layout">
+      <div class="chat-list" id="adminChatList"><p class="chat-empty">Loading chats…</p></div>
+      <div class="admin-chat-box" id="adminChatBox">
+        <div class="admin-chat-head">
+          <strong id="adminChatTitle">Pick a conversation</strong>
+          <span style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn small secondary" id="adminChatToggle" type="button">Close Chat</button>
+            <button class="btn small danger" id="adminChatDelete" type="button">Delete Chat</button>
+          </span>
+        </div>
+        <div class="admin-chat-messages" id="adminChatMessages">
+          <p class="chat-empty">No conversation selected yet.</p>
+        </div>
+        <div class="admin-chat-compose">
+          <textarea id="adminChatInput" rows="2" maxlength="1000" placeholder="Write a reply… (Enter to send)" aria-label="Write a chat reply"></textarea>
+          <button class="chat-send" id="adminChatSend" type="button">Send</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ SERVICES CRUD ============ -->
+  <section class="admin-panel" id="panel-services" aria-label="Services">
+    <div class="panel-head">
+      <h2>Services</h2>
+      <button class="btn" id="addServiceBtn" type="button">+ Add Service</button>
+    </div>
+    <p class="lead">These are the services shown on the website. Add a new one, edit it,
+    turn it off (inactive), or delete it — the website updates right away.
+    One bullet point per line in the description.</p>
+    <div id="servicesError" class="error hidden" role="alert"></div>
+    <div id="servicesList"><p class="empty">Loading services…</p></div>
+  </section>
 </main>
+
+<!-- Quote create / edit modal -->
+<div class="modal-backdrop" id="quoteModal" role="dialog" aria-modal="true" aria-labelledby="quoteModalTitle">
+  <div class="modal">
+    <h2 id="quoteModalTitle">Add Quote Request</h2>
+    <p class="form-note">For a request that came by phone or in person.</p>
+    <div id="quoteModalError" class="error hidden" role="alert"></div>
+    <form id="quoteFormAdmin">
+      <input type="hidden" id="qAdminId">
+      <div class="form-grid">
+        <div><label for="qAdminName">Client name *</label><input id="qAdminName" required maxlength="120"></div>
+        <div><label for="qAdminPhone">Phone *</label><input id="qAdminPhone" required maxlength="60"></div>
+        <div><label for="qAdminEmail">Email (optional)</label><input id="qAdminEmail" type="email" maxlength="160"></div>
+        <div><label for="qAdminTown">Town / community</label><input id="qAdminTown" maxlength="120"></div>
+        <div><label for="qAdminService">Service *</label><input id="qAdminService" required maxlength="120" placeholder="e.g. Interior Renovations"></div>
+        <div><label for="qAdminStatus">Status</label>
+          <select id="qAdminStatus">
+            <option>New</option><option>Contacted</option><option>Quoted</option><option>Done</option>
+          </select>
+        </div>
+        <div class="full"><label for="qAdminDetails">Job details *</label>
+          <textarea id="qAdminDetails" required maxlength="4000" rows="4"></textarea></div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn secondary" type="button" data-close-modal="quoteModal">Cancel</button>
+        <button class="btn" type="submit" id="quoteModalSave">Save Request</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Service create / edit modal -->
+<div class="modal-backdrop" id="serviceModal" role="dialog" aria-modal="true" aria-labelledby="serviceModalTitle">
+  <div class="modal">
+    <h2 id="serviceModalTitle">Add Service</h2>
+    <p class="form-note">This service will show on the website if “Active” is ticked.</p>
+    <div id="serviceModalError" class="error hidden" role="alert"></div>
+    <form id="serviceFormAdmin">
+      <input type="hidden" id="sAdminId">
+      <div class="form-grid">
+        <div><label for="sAdminTitle">Service title *</label><input id="sAdminTitle" required maxlength="120" placeholder="e.g. Deck Building"></div>
+        <div><label for="sAdminCategory">Category</label>
+          <select id="sAdminCategory"><option>Core</option><option>Seasonal</option></select>
+        </div>
+        <div><label for="sAdminTag">Tag (optional)</label><input id="sAdminTag" maxlength="80" placeholder="e.g. Winter — Seasonal"></div>
+        <div><label for="sAdminOrder">Order number</label><input id="sAdminOrder" type="number" min="0" max="999" value="0"></div>
+        <div class="full"><label for="sAdminImage">Image path</label>
+          <input id="sAdminImage" maxlength="300" placeholder="assets/images/exterior.jpg"></div>
+        <div class="full"><label for="sAdminDescription">Bullet points — one per line</label>
+          <textarea id="sAdminDescription" maxlength="2000" rows="4" placeholder="First point&#10;Second point&#10;Third point"></textarea></div>
+      </div>
+      <label class="check-row"><input type="checkbox" id="sAdminActive" checked> Active — show on website</label>
+      <div class="modal-actions">
+        <button class="btn secondary" type="button" data-close-modal="serviceModal">Cancel</button>
+        <button class="btn" type="submit" id="serviceModalSave">Save Service</button>
+      </div>
+    </form>
+  </div>
+</div>
 
 <footer class="site-footer">
   <div class="container">
-    <div><strong style="color:#fff">IBSS — Requests Inbox</strong><br>187B 2nd Ave, Cochrane, ON · Mon–Fri 7 AM–4 PM</div>
+    <div><strong style="color:#fff">IBSS — Admin Dashboard</strong><br>187B 2nd Ave, Cochrane, ON · Mon–Fri 7 AM–4 PM</div>
     <div><a href="tel:123456789">123456789</a> (placeholder)</div>
   </div>
 </footer>
+
 <script src="js/admin.js"></script>
+<script src="js/admin-chat.js"></script>
 </body>
 </html>

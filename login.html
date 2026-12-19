@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin Login — IBSS</title>
+<meta name="description" content="IBSS staff login.">
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/admin.css">
+</head>
+<body class="login-body">
+<main class="login-card">
+  <a class="logo" href="index.html">IBSS<span>.</span></a>
+  <h1>Admin Login</h1>
+  <p>For IBSS staff only. Log in to see quote requests, live chat, and manage services.</p>
+
+  <form id="loginForm">
+    <div id="loginError" class="error hidden" role="alert"></div>
+    <label for="loginUsername">Username</label>
+    <input id="loginUsername" name="username" autocomplete="username" required placeholder="admin">
+    <label for="loginPassword">Password</label>
+    <input id="loginPassword" name="password" type="password" autocomplete="current-password" required placeholder="Your password">
+    <button class="btn" type="submit" id="loginSubmit">Log In</button>
+  </form>
+
+  <a class="login-back" href="index.html">← Back to website</a>
+  <p class="login-note">Forgot the password? It is set on the server — see README.md, “Admin login”.</p>
+</main>
+<script src="js/login.js"></script>
+</body>
+</html>
