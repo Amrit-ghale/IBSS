@@ -1,6 +1,4 @@
-// IBSS Admin Login — talks to POST /api/auth/login in server/server.js.
-// The server sets an HttpOnly session cookie; this page never stores
-// the password anywhere.
+
 (function () {
   'use strict';
   var form = document.getElementById('loginForm');

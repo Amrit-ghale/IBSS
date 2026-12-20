@@ -1,11 +1,3 @@
-/* IBSS Live Chat — visitor chat bubble + staff chat panel.
-   Separate file so chat design is easy to find and edit.
-   Colours are written directly here (not theme variables), so the
-   chat stays readable in both light mode and Mac dark mode:
-   - Visitor bubble: navy background, white text (.chat-msg.visitor)
-   - IBSS reply bubble: white background, dark text (.chat-msg.staff)
-   - Messages area: light grey background (.chat-messages) */
-/* ---------- Visitor: floating button ---------- */
 .chat-launcher {
   position: fixed;
   right: 18px;

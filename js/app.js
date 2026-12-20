@@ -1,6 +1,3 @@
-// IBSS public site — services load from /api/services (admin CRUD),
-// quote form talks to the backend at /api/quotes.
-// No framework. Works with the Node server in server/server.js.
 (function () {
   var yearEl = document.getElementById('year');
   if (yearEl) yearEl.textContent = new Date().getFullYear();
@@ -101,7 +98,7 @@
       .catch(function (err) {
         errorBox.textContent = 'Sorry, that did not send: ' + err.message +
           '. Is the server running? See README.md — start it with "node server/server.js", then try again. ' +
-          'Or call IBSS on 123456789.';
+          'Or call IBSS on +1 (705) 271-5267.';
         errorBox.classList.remove('hidden');
       })
       .finally(function () {

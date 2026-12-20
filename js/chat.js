@@ -1,10 +1,3 @@
-// IBSS Live Chat — visitor side (index.html).
-// Talks to the backend in server/server.js:
-//   POST /api/chat/start            start a conversation
-//   POST /api/chat/:id/messages     visitor sends a message (needs token)
-//   GET  /api/chat/:id/messages     visitor reads replies (needs token)
-// The conversation id + token are kept in this browser's localStorage,
-// so closing and reopening the page keeps the same conversation.
 (function () {
   'use strict';
 

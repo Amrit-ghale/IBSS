@@ -1,42 +1,3 @@
-/**
- * IBSS website backend — plain Node.js, zero dependencies.
- * Professional version: admin login (session cookie), quote CRUD,
- * services CRUD, live chat, dashboard stats.
- *
- * What it does:
- *  - Serves the frontend from the project root
- *    (index.html and admin.html at the root, css/, js/, assets/images/)
- *  - POST /api/quotes        save a quote request (form fields + optional photo)
- *  - GET  /api/quotes        list requests, newest first (?status=New filters)
- *  - PATCH /api/quotes/:id   change status and/or reply note (save only — does NOT send anything to the client)
- *  - POST /api/quotes/:id/send-reply
- *                            record a reply as sent: { replyNote, via: 'sms'|'email'|'copy' }
- *                            If Twilio env vars are set, via 'sms' is sent by Twilio.
- *                            If SMTP env vars are set, via 'email' is sent by SMTP.
- *                            Without them, the reply is recorded as sent via the
- *                            phone's SMS / email app (sent_via 'sms-app' / 'email-app')
- *                            and the inbox opens that app for the staff member.
- *  - GET  /uploads/<file>    view a photo a client uploaded with a request
- *  - Live chat: POST /api/chat/start, POST/GET /api/chat/:id/messages
- *    (visitor, needs their secret token), and staff endpoints under
- *    /api/chat/conversations (list, read, reply, close/reopen).
- *    The browser checks for new messages every few seconds (polling),
- *    so no extra library is needed.
- *
- * Optional automatic sending (nothing is hard-coded, no keys in this file):
- *  - Twilio SMS: TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER
- *  - SMTP email: SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM
- *  See README.md "Replying to a client" for how to set these. Without them,
- *  replies are NOT sent automatically — the inbox opens your SMS/email app instead,
- *  and the code never claims otherwise.
- *
- * Storage: SQLite file at db/ibss.db (created on first run from db/schema.sql).
- * Uploaded photos: server/uploads/ (created on first upload).
- *
- * Run:  node server/server.js        then open http://localhost:3000
- *       (or: npm start — see package.json; no `npm install` needed, no dependencies)
- * Needs Node.js 22 or newer (uses the built-in node:sqlite module).
- */
 'use strict';
 
 const http = require('node:http');
@@ -47,43 +8,32 @@ const { DatabaseSync } = require('node:sqlite');
 
 const PORT = Number(process.env.PORT || 3000);
 const ROOT = path.join(__dirname, '..');
-const PUBLIC_DIR = ROOT; // index.html is at the project root (outside any folder)
+const PUBLIC_DIR = ROOT; 
 const DB_DIR = path.join(ROOT, 'db');
 const DB_PATH = path.join(DB_DIR, 'ibss.db');
 const UPLOAD_DIR = path.join(__dirname, 'uploads');
-const MAX_BODY_BYTES = 10 * 1024 * 1024; // 10 MB — enough for one phone photo
+const MAX_BODY_BYTES = 10 * 1024 * 1024; 
 
-// Optional .env file in the project root (ADMIN_USERNAME, ADMIN_PASSWORD).
-// Real environment variables win over .env. Never commit a real .env to GitHub.
 try {
   const envText = fs.readFileSync(path.join(ROOT, '.env'), 'utf8');
   for (const line of envText.split(/\r?\n/)) {
     const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
     if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
   }
-} catch { /* no .env file — fine */ }
+} catch {  }
 
-// ---------- admin login ----------
-// NO password is written in this code, so uploading this folder to GitHub
-// never publishes your admin password.
-// Permanent password: set ADMIN_USERNAME and ADMIN_PASSWORD in the
-// environment or in a local .env file (see .env.example / README).
-// If ADMIN_PASSWORD is not set, the server creates a fresh temporary
-// password every time it starts and prints it ONLY in your terminal.
+
 const ADMIN_USERNAME = process.env.ADMIN_USERNAME || 'admin';
 const USING_TEMPORARY_PASSWORD = !process.env.ADMIN_PASSWORD;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ||
   'IBSS-' + crypto.randomBytes(4).toString('hex') + '-' + crypto.randomBytes(4).toString('hex');
 const SESSION_COOKIE = 'ibss_session';
 const SESSION_MAX_AGE_SECONDS = 8 * 60 * 60; // 8 hours
-// Email that receives forgot-password verification. Set ADMIN_EMAIL in
-// .env. Reset emails are sent by SMTP when SMTP_* vars are set; until
-// then the reset link + code are printed ONLY in the server terminal.
+
 const ADMIN_EMAIL = String(process.env.ADMIN_EMAIL || '').trim().toLowerCase();
 const SITE_URL = String(process.env.SITE_URL || '').trim().replace(/\/$/, '');
 
-// Password is stored in the database as a scrypt hash + salt, so the
-// forgot-password flow can update it. Plain password is never stored.
+
 function hashPassword(password) {
   const salt = crypto.randomBytes(16);
   return {
@@ -186,14 +136,12 @@ const SERVICES = [
   'Snow Removal (Winter)', 'Lawn Care (Summer)', 'Something else',
 ];
 
-// ---------- database ----------
+//  database 
 fs.mkdirSync(DB_DIR, { recursive: true });
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 const db = new DatabaseSync(DB_PATH);
 db.exec(fs.readFileSync(path.join(DB_DIR, 'schema.sql'), 'utf8'));
-// Migrate databases created by the earlier version (which had no email /
-// reply_sent_* columns). CREATE TABLE IF NOT EXISTS does not add columns,
-// so add any that are missing.
+
 (function migrate() {
   const cols = db.prepare('PRAGMA table_info(quote_requests)').all().map((c) => c.name);
   const add = (name, def) => { if (!cols.includes(name)) db.exec(`ALTER TABLE quote_requests ADD COLUMN ${name} ${def}`); };
@@ -222,7 +170,7 @@ function rowToJson(row) {
   };
 }
 
-// ---------- automatic sending (Twilio SMS / SMTP email, optional) ----------
+//  automatic sending (Twilio SMS / SMTP email, optional) 
 function toE164(phone) {
   const digits = String(phone || '').replace(/\D/g, '');
   if (digits.length === 10) return '+1' + digits; // assume Canada/US
@@ -348,7 +296,7 @@ initAdminCredentials();
 db.prepare('DELETE FROM admin_sessions WHERE expires_at <= CURRENT_TIMESTAMP').run();
 db.prepare('DELETE FROM password_resets WHERE expires_at <= CURRENT_TIMESTAMP').run();
 
-// ---------- helpers ----------
+//  helpers 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8',
@@ -416,7 +364,7 @@ function safeFileName(original) {
   return Date.now() + '-' + (clean || 'photo');
 }
 
-// ---------- API ----------
+//  API 
 async function handleApi(req, res, url) {
   // GET /api/quotes[?status=New] — ADMIN ONLY (login required)
   if (req.method === 'GET' && url.pathname === '/api/quotes') {

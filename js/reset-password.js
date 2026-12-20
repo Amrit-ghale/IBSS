@@ -1,6 +1,3 @@
-// Reset password: works two ways —
-// 1) Reset link from email (?token=... in the address): code fields hidden.
-// 2) Manual: admin email + 6-digit verification code.
 const params = new URLSearchParams(location.search);
 const token = params.get('token') || '';
 if (token) {

@@ -1,5 +1,3 @@
--- IBSS quote requests. Created automatically on first server start
--- (server/server.js runs this file). SQLite, one table, no migrations needed.
 CREATE TABLE IF NOT EXISTS quote_requests (
   id             INTEGER PRIMARY KEY AUTOINCREMENT,
   name           TEXT NOT NULL,
@@ -21,9 +19,7 @@ CREATE TABLE IF NOT EXISTS quote_requests (
 CREATE INDEX IF NOT EXISTS idx_quote_requests_status ON quote_requests (status);
 CREATE INDEX IF NOT EXISTS idx_quote_requests_created ON quote_requests (created_at DESC);
 
--- IBSS live chat. One conversation per visitor, many messages in it.
--- visitor_token is a secret the visitor's browser keeps, so only that
--- visitor can read or reply in their own conversation.
+
 CREATE TABLE IF NOT EXISTS chat_conversations (
   id                 INTEGER PRIMARY KEY AUTOINCREMENT,
   visitor_name       TEXT NOT NULL,
@@ -56,9 +52,7 @@ CREATE INDEX IF NOT EXISTS idx_chat_messages_conversation
 CREATE INDEX IF NOT EXISTS idx_chat_conversations_last
   ON chat_conversations (last_message_at DESC);
 
--- Admin credentials. Only a scrypt hash + salt are stored, never the
--- plain password. Seeded on first run from ADMIN_PASSWORD / temporary
--- password, then updated by the forgot-password reset flow.
+
 CREATE TABLE IF NOT EXISTS admin_credentials (
   id            INTEGER PRIMARY KEY CHECK (id = 1),
   username      TEXT NOT NULL,

@@ -1,11 +1,3 @@
-// IBSS Live Chat — staff side (admin.html).
-// Talks to the backend in server/server.js:
-//   GET   /api/chat/conversations                 list conversations
-//   GET   /api/chat/conversations/:id/messages    read one conversation
-//   POST  /api/chat/conversations/:id/reply       staff sends a reply
-//   PATCH /api/chat/conversations/:id             close / reopen
-// Staff endpoints need the admin login cookie (see login.html).
-// Without it the server returns 401 and this page goes back to login.
 (function () {
   'use strict';
 
