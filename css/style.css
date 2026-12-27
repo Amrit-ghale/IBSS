@@ -1174,6 +1174,18 @@ pre {
     color: #ffffff;
   }
 
+  .request a[href^="mailto:"],
+.request .meta a {
+  color: #ffffff;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.request a[href^="mailto:"]:hover,
+.request .meta a:hover {
+  color: #ffd76a;
+}
+
   code {
     background: #22384c;
   }

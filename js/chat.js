@@ -120,7 +120,7 @@
         if (panel.classList.contains('open')) setUnread(0);
         else setUnread(data.unreadForVisitor || 0);
         if (data.status === 'Closed') {
-          addSystem('This chat was closed by IBSS. Send a new message to start again, or call 123456789.');
+          addSystem('This chat was closed by IBSS. Send a new message to start again, or call +1 (705) 271-5267.');
           stopPolling();
         }
       })
@@ -201,7 +201,7 @@
       })
       .catch(function (err) {
         showError('Chat did not send: ' + err.message +
-          '. The chat server may not be running — please call IBSS on 123456789.');
+          '. The chat server may not be running — please call IBSS on +1 (705) 271-5267.');
       })
       .finally(function () { sending = false; });
   });
@@ -224,7 +224,7 @@
         loadMessages();
       })
       .catch(function (err) {
-        showError('Message did not send: ' + err.message + '. Please try again or call 123456789.');
+        showError('Message did not send: ' + err.message + '. Please try again or call +1 (705) 271-5267.');
       })
       .finally(function () {
         sending = false;

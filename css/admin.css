@@ -397,6 +397,16 @@
   .login-note {
     color: #c9d9e8;
   }
+  .login-note a,
+.login-back {
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.login-note a:hover,
+.login-back:hover {
+  color: #ffd76a;
+}
 
 }
 
